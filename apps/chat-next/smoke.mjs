@@ -20,6 +20,45 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ // Current-conversation navigation uses existing branch messages, no API traffic.
+ const railPage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await railPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'导航测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  let railRequests=0;
+  await railPage.route('**/v1/chat/completions',async route=>{
+   railRequests++;
+   const body=route.request().postDataJSON();
+   const answer='第 '+railRequests+' 轮回答\n\n'+Array.from({length:24},(_,i)=>'复习段落 '+(i+1)+'：验证消息导航与滚动定位。').join('\n\n');
+   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:answer}}]})});
+  });
+  await railPage.goto(origin+'/chat-next/');
+  const input=railPage.getByRole('textbox',{name:'输入问题'});
+  for(let i=1;i<=5;i++){
+   await input.fill('测试第 '+i+' 轮问题');await railPage.getByRole('button',{name:'发送',exact:true}).click();
+   await railPage.getByText('第 '+i+' 轮回答',{exact:true}).waitFor();
+   await railPage.getByRole('button',{name:'发送',exact:true}).waitFor();
+  }
+  const rail=railPage.getByRole('navigation',{name:'当前对话轮次导航'}),first=rail.getByRole('button',{name:/跳转到第 1 轮/}),third=rail.getByRole('button',{name:/跳转到第 3 轮/}),last=rail.getByRole('button',{name:/跳转到第 5 轮/});
+  assert.equal(await rail.getByRole('button').count(),5);
+  await third.hover();await rail.getByRole('tooltip').getByText('测试第 3 轮问题',{exact:true}).waitFor();
+  await first.click();
+  await railPage.waitForFunction(()=>{const viewport=document.querySelector('.viewport'),target=viewport.querySelector('[data-evera-turn]');return Math.abs(target.getBoundingClientRect().top-viewport.getBoundingClientRect().top)<42});
+  await railPage.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮'));
+  await first.focus();await first.press('End');assert.equal(await last.evaluate(el=>el===document.activeElement),true);await last.press('Enter');
+  await railPage.waitForFunction(()=>{const viewport=document.querySelector('.viewport'),target=Array.from(viewport.querySelectorAll('[data-evera-turn]')).at(-1);return Math.abs(target.getBoundingClientRect().top-viewport.getBoundingClientRect().top)<42});
+  await railPage.evaluate(()=>{const vp=document.querySelector('.viewport');vp.scrollTop=0});
+  await railPage.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮'));
+  assert.equal(railRequests,5);
+  await railPage.screenshot({path:'test-results/turn-rail-desktop.png'});
+  await railPage.setViewportSize({width:390,height:900});
+  await third.click();await railPage.waitForFunction(()=>{const vp=document.querySelector('.viewport'),node=vp.querySelectorAll('[data-evera-turn]')[2];return Math.abs(node.getBoundingClientRect().top-vp.getBoundingClientRect().top)<42});
+  assert.equal(await railPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await railPage.screenshot({path:'test-results/turn-rail-mobile.png'});
+  assert.equal(railRequests,5);
+ }finally{await railPage.close()}
+ console.log('Turn rail: preview, exact jump, keyboard, scroll tracking, mobile, no additional API requests passed');
+
+
  // A valid tiny one-page PDF, generated locally without a fixture dependency.
  const makeTextPDF=()=>{
   const stream='BT /F1 12 Tf 40 100 Td (LOCAL PDF CONTENT) Tj ET';
