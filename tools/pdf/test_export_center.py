@@ -1,7 +1,7 @@
 import re,shutil,subprocess,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from export_center import render_pair,DEFAULT_EXPORT_OPTIONS
+from export_center import render_pair,package_pair,DEFAULT_EXPORT_OPTIONS
 
 QUESTIONS=[
  {'_source':'zhenti','_id':'2024-1','stem':'验证题干甲：一加一等于（ ）。','options':{'A':'一','B':'二','C':'三','D':'四'},'answer':'B','analysis':'专用解析甲：因为 $1+1=2$。'},
@@ -30,6 +30,20 @@ class ExportPair(unittest.TestCase):
    self.assertIn('详细解析',teacher)
    self.assertIn(r'\ExportEvenPagestrue',(q/'book-settings.tex').read_text())
    self.assertEqual(compiler.call_count,4)
+ def test_zip_contents(self):
+  from zipfile import ZipFile
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)
+   pair={'questions':root/'q.pdf','answers':root/'a.pdf'}
+   pair['questions'].write_bytes(b'%PDF-1.7\nquestion edition')
+   pair['answers'].write_bytes(b'%PDF-1.7\nanswer edition')
+   out=package_pair(pair,root/'pair.zip')
+   with ZipFile(out) as archive:
+    self.assertEqual(archive.namelist(),['试题册.pdf','答案册.pdf'])
+    self.assertEqual(archive.read('试题册.pdf'),pair['questions'].read_bytes())
+    self.assertEqual(archive.read('答案册.pdf'),pair['answers'].read_bytes())
+   pair['answers'].write_bytes(b'invalid')
+   with self.assertRaises(ValueError):package_pair(pair,root/'pair.zip')
  def test_reject_invalid_options(self):
   with self.assertRaises(ValueError):render_pair({},QUESTIONS,'unused',{'cover':'true'})
   with self.assertRaises(ValueError):render_pair({},QUESTIONS,'unused',{'unknown':True})
@@ -45,6 +59,8 @@ class ExportPair(unittest.TestCase):
  def test_compile_pdf_pair(self):
   root=Path('/tmp/pdf-verification/export-pair')
   pair=render_pair({'title':'分册验证'},QUESTIONS,root)
+  archive=package_pair(pair,root/'试题与答案.zip')
+  self.assertTrue(archive.is_file())
   for name,path in pair.items():
    self.assertTrue(path.is_file())
    info=subprocess.check_output(['pdfinfo',str(path)],text=True)
