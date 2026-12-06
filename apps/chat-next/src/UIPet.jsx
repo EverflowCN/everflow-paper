@@ -39,10 +39,10 @@ export default function UIPet({running,messages}){
  return <div className="pet-dock" aria-label="Evera 宠物" data-pet-state={state}>
   {(!settings.enabled||floating)&&<button type="button" className="pet-restore" onClick={()=>{setSettings(s=>({...s,enabled:true,floating:false}));setOpen(false)}}><Bot size={15}/>{floating?'停靠宠物':'显示宠物'}</button>}
   {settings.enabled&&!floating&&<div ref={root} className="pet-shell">
-   <button type="button" className="pet-trigger" aria-label="打开宠物面板" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><OriginalFace state={state}/><span className="pet-label">{label}</span></button>
-   {open&&<section className="pet-panel" aria-label="宠物状态面板"><strong>{appearance.name}</strong><span role="status">{label}</span><small>{Number.isFinite(total)?'本轮模型用量：'+total.toLocaleString('zh-CN')+' Tokens':'当前没有服务商返回的 Token 用量'}</small><button type="button" ref={settingsTrigger} onClick={()=>{setCustomize(true)}}>外观设置</button>{wide&&<button type="button" onClick={()=>{setSettings(s=>({...s,floating:true}));setOpen(false)}}><Move size={15}/>悬浮并拖动</button>}<button type="button" onClick={()=>{setSettings(s=>({...s,enabled:false}));setOpen(false)}}><EyeOff size={15}/>隐藏宠物</button></section>}
+   <button type="button" className="pet-trigger" aria-label="打开宠物面板" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><OriginalFace state={state}/><span className="pet-label"><strong>{appearance.name.trim()||'evera'}</strong><span>{label}</span></span></button>
+   {open&&<section className="pet-panel" aria-label="宠物状态面板"><strong>{appearance.name.trim()||'evera'}</strong><span role="status">{label}</span><small>{Number.isFinite(total)?'本轮模型用量：'+total.toLocaleString('zh-CN')+' Tokens':'当前没有服务商返回的 Token 用量'}</small><button type="button" ref={settingsTrigger} onClick={()=>{setCustomize(true)}}>外观设置</button>{wide&&<button type="button" onClick={()=>{setSettings(s=>({...s,floating:true}));setOpen(false)}}><Move size={15}/>悬浮并拖动</button>}<button type="button" onClick={()=>{setSettings(s=>({...s,enabled:false}));setOpen(false)}}><EyeOff size={15}/>隐藏宠物</button></section>}
   </div>}
-  {floating&&<PetView store={store} ctx={ctx}/>}
+  {floating&&<><button type="button" className="pet-restore" onClick={()=>setCustomize(true)}>宠物设置</button><PetView store={store} ctx={ctx}/></>}
   {customize&&<dialog ref={settingsDialog} className="grokbot-settings-dialog" aria-label="GrokBot 外观设置" onCancel={e=>{e.preventDefault();closeSettings()}}><header><strong>GrokBot 外观设置</strong><button type="button" autoFocus onClick={closeSettings}>关闭外观设置</button></header><PetSettingsPage/><details className="grokbot-license"><summary>开源许可及署名</summary><pre>{license+'\n'+notices}</pre></details></dialog>}
  </div>
 }
