@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../assets/css/site.css?v=20260825-bank1">
   <link rel="stylesheet" href="../assets/css/responsive.css?v=20260825-bank1">
   <link rel="stylesheet" href="../assets/css/relax1000-practice.css?v=20260825-bank1">
-  <link rel="stylesheet" href="../assets/css/paper-builder.css?v=20260929-answers1">
+  <link rel="stylesheet" href="../assets/css/paper-builder.css?v=20261206-export-center">
   <link rel="stylesheet" href="../assets/css/question-content-v1.css?v=20260904-question2">
 </head>
 <body data-view="relax">
@@ -87,14 +87,26 @@
       </header>
       <div class="paper-export-preset">
         <div class="paper-export-file-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 3v5h4"/></svg></div>
-        <div class="paper-export-preset-copy"><b>exam-A4 · 组卷导出</b><span>按需附带答案与解析</span></div><em>PDF</em>
+        <div class="paper-export-preset-copy"><b>exam-A4 · 组卷导出</b><span>A4 · 原有 Everflow 排版内核</span></div><em>PDF</em>
       </div>
       <fieldset class="paper-layout-picker" data-export-layout-picker>
         <legend>排版方式</legend>
         <label class="paper-layout-option"><input type="radio" name="pdf-layout" value="compact" data-export-layout-input checked><span class="paper-layout-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10M7 10h10M7 14h10M7 18h7"/></svg></span><span><b>紧凑版</b><small>减少题间距，适合刷题与节省纸张</small></span><i>推荐</i></label>
         <label class="paper-layout-option"><input type="radio" name="pdf-layout" value="spacious" data-export-layout-input><span class="paper-layout-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10M7 10h10M7 18h10"/></svg></span><span><b>留空版</b><small>每题后约 25mm 书写空间</small></span><i>书写</i></label>
       </fieldset>
-      <label class="paper-answer-option"><input type="checkbox" data-export-answers><span><b>附带答案与解析</b><small>勾选后接在试题末尾，题号与试题一致；不勾选只导出试题</small></span></label>
+      <fieldset class="paper-mode-picker" data-export-mode-picker>
+        <legend>导出内容</legend>
+        <label><input type="radio" name="pdf-mode" value="questions" checked data-export-mode><span>仅题目</span></label>
+        <label><input type="radio" name="pdf-mode" value="append" data-export-mode><span>卷末解析</span></label>
+        <label><input type="radio" name="pdf-mode" value="separate" data-export-mode disabled><span>题答分册</span></label>
+      </fieldset>
+      <p class="paper-pair-note" data-export-pair-note role="status">分册服务尚未确认可用；当前支持原有单 PDF 导出。</p>
+      <input type="checkbox" data-export-answers hidden aria-hidden="true" tabindex="-1">
+      <details class="paper-book-options" data-export-book-options hidden>
+        <summary><span>高级排版设置</span><span data-export-book-count>7 项启用</span></summary>
+        <p>分册采用详细解析；两册保持统一题序。</p>
+        <div class="paper-book-flags"><label><input type="checkbox" data-book-flag="cover" checked><span>封面</span></label><label><input type="checkbox" data-book-flag="contents" checked><span>目录</span></label><label><input type="checkbox" data-book-flag="duplex" checked><span>奇偶页排版</span></label><label><input type="checkbox" data-book-flag="keepQuestion" checked><span>题干与选项同页</span></label><label><input type="checkbox" data-book-flag="evenPages" checked><span>偶数页补齐</span></label><label><input type="checkbox" data-book-flag="source" checked><span>真题来源</span></label><label><input type="checkbox" data-book-flag="quickKey" checked><span>选择题快对表</span></label></div>
+      </details>
       <div class="paper-export-access" data-export-access hidden>
         <span class="paper-export-access-icon" aria-hidden="true">◆</span>
         <div><b data-export-access-title>会员专属导出</b><small data-export-access-copy>登录并开通有效会员后可生成 PDF。</small></div>
@@ -120,6 +132,10 @@
         <small>按当前队列与编译节点估算，实际时间会随负载自动调整。</small>
       </div>
       <p class="paper-export-message" data-export-message>默认仅生成题目页；可选择在末尾附带答案与解析。</p><p class="paper-export-beta-note"><b>* 内测说明：</b>PDF 在线排版与生成仍处于 Beta 测试阶段，少数题目可能出现排版差异；如生成失败，可重新提交并反馈。</p>
+      <section class="paper-pair-results" data-export-pair-results hidden aria-label="分册下载">
+        <a data-export-questions-link target="_blank" rel="noopener noreferrer"><strong>试题册</strong><small>A4 · 不含答案</small><span aria-hidden="true">↓</span></a>
+        <a data-export-solutions-link target="_blank" rel="noopener noreferrer"><strong>答案册</strong><small>详细解析</small><span aria-hidden="true">↓</span></a>
+      </section>
       <footer class="paper-export-footer">
         <button class="paper-export-secondary" type="button" data-export-background hidden>后台生成</button>
         <button class="paper-export-primary" type="button" data-export-start>开始生成</button>
@@ -144,6 +160,6 @@
 <script src="../assets/js/cloud-config.js"></script>
 <script type="module" src="../assets/js/cloud.js"></script>
 <script src="../assets/js/zhenti-data-overlay.js?v=20260904-editor1"></script>
-<script type="module" src="../assets/js/paper-builder.js?v=20260929-answers1"></script>
+<script type="module" src="../assets/js/paper-builder.js?v=20261206-export-center"></script>
 </body>
 </html>
