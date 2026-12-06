@@ -65,6 +65,32 @@ try{
   console.log('Generative UI: eight declarative widget types, local interaction and saved checklist passed');
  }finally{await widgetPage.close()}
 
+ // Hold the stream open between deltas: raw widget JSON must not flash in the chat.
+ const streamWidget=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  await streamWidget.addInitScript(({origin})=>{
+   localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'流式组件测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]}));
+   const original=window.fetch.bind(window);
+   window.fetch=(input,init)=>{
+    if(!String(typeof input==='string'?input:input.url||input).endsWith('/v1/chat/completions'))return original(input,init);
+    const encoder=new TextEncoder(),event=content=>encoder.encode('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n');
+    return Promise.resolve(new Response(new ReadableStream({start(controller){
+     controller.enqueue(event('```evera-ui\n{"version":1,"title":"流式小测","type":"quiz",'));
+     window.finishWidget=()=>{controller.enqueue(event('"stem":"1+1?","options":["1","2"],"answer":1}\n```'));controller.enqueue(encoder.encode('data: [DONE]\n\n'));controller.close()};
+    }}),{headers:{'Content-Type':'text/event-stream'}}));
+   };
+  },{origin});
+  await streamWidget.goto(origin+'/chat-next/');
+  await streamWidget.getByRole('textbox',{name:'输入问题'}).fill('生成交互组件');
+  await streamWidget.getByRole('button',{name:'发送',exact:true}).click();
+  await streamWidget.getByText('正在生成交互组件…',{exact:true}).waitFor();
+  assert.equal(await streamWidget.locator('pre').count(),0);
+  await streamWidget.evaluate(()=>window.finishWidget());
+  await streamWidget.getByRole('region',{name:'流式小测',exact:true}).getByRole('button',{name:'B. 2',exact:true}).waitFor();
+  assert.equal(await streamWidget.getByText('正在生成交互组件…',{exact:true}).count(),0);
+  console.log('Streaming widget: pending state hides raw protocol and renders validated completed component');
+ }finally{await streamWidget.close()}
+
  assert.equal(readUsage(null,'custom'),null);
  assert.equal(readUsage({prompt_tokens:0,completion_tokens:12},'custom').total,12);
  assert.equal(readUsage({prompt_tokens:3,completion_tokens:2,cost:0.01},'custom').cost,null);
