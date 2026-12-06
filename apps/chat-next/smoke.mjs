@@ -13,6 +13,30 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ const branching=await browser.newPage({viewport:{width:1440,height:900}});
+ try{
+  let requests=0;
+  await branching.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'分支测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await branching.route('**/v1/chat/completions',async route=>{requests++;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'分支回答 '+requests}}]})})});
+  await branching.goto(origin+'/chat-next/');
+  await branching.getByRole('textbox',{name:'输入问题'}).fill('分支持久化测试');
+  await branching.getByRole('button',{name:'发送',exact:true}).click();
+  await branching.getByText('分支回答 1',{exact:true}).waitFor();
+  await branching.locator('.message.assistant').getByRole('button',{name:'重新生成'}).click();
+  await branching.getByText('分支回答 2',{exact:true}).waitFor();
+  await branching.waitForFunction(async()=>await new Promise(resolve=>{const req=indexedDB.open('evera-chat-next-history-v1',1);req.onerror=()=>resolve(false);req.onsuccess=()=>{const db=req.result;const g=db.transaction('state').objectStore('state').get('threads');g.onsuccess=()=>{resolve((g.result||[]).some(t=>t.repository?.messages.filter(x=>x.message.role==='assistant').length===2));db.close()};g.onerror=()=>{db.close();resolve(false)}}}));
+  await branching.reload();
+  await branching.getByRole('button',{name:'分支持久化测试',exact:true}).click();
+  await branching.getByText('分支回答 2',{exact:true}).waitFor();
+  await branching.locator('.message.assistant').getByRole('button',{name:'上一版本'}).click();
+  await branching.getByText('分支回答 1',{exact:true}).waitFor();
+  await branching.locator('.message.assistant').getByRole('button',{name:'下一版本'}).click();
+  await branching.getByText('分支回答 2',{exact:true}).waitFor();
+  assert.equal(requests,2);
+  await branching.screenshot({path:'test-results/branch-history.png',fullPage:true});
+  console.log('Regenerated response branches survive reload and switch without extra model calls');
+ }finally{await branching.close()}
+
  for(const [query,expected,scope] of [['2026年408第8题','search','408'],['讲解2026年408第8题','solve','408'],['查找2026年408第8题，不要解析','search','408'],['我的408错题','search','wrong'],['查找数学二极限题','search','math2'],['解释二重积分','chat','all'],['2026年408第8题和数学二比较','chat','all']]){
   assert.deepEqual(resolveStudyIntent({mode:'auto',query}),{mode:expected,scope});
  }
