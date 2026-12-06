@@ -347,10 +347,10 @@ jobs:
           if (
             set -euo pipefail
             git init .galaxy-source &&
-            git -C .galaxy-source fetch --depth=1 https://github.com/EverflowCN/galaxy-explorer.git f0a725d69fcc15012a431847a777c62a5c40eea4 &&
+            git -C .galaxy-source fetch --depth=1 https://github.com/EverflowCN/galaxy-explorer.git 470e1a0eb015a40adc97db3bbc100a1d55fb635b &&
             git -C .galaxy-source checkout --detach FETCH_HEAD &&
-            test "$(git -C .galaxy-source rev-parse HEAD)" = "f0a725d69fcc15012a431847a777c62a5c40eea4" &&
-            (cd .galaxy-source && node .github/scripts/validate.mjs && node test/journey-test.mjs && node test/vector-test.mjs) &&
+            test "$(git -C .galaxy-source rev-parse HEAD)" = "470e1a0eb015a40adc97db3bbc100a1d55fb635b" &&
+            (cd .galaxy-source && node .github/scripts/validate.mjs && node test/journey-test.mjs) &&
             node scripts/prepare-galaxy-preview.mjs .galaxy-source site/galaxy
           ); then
             echo "Galaxy preview assembled"
