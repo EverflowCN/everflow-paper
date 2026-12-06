@@ -24,6 +24,33 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ const richFence=String.fromCharCode(96).repeat(3);
+ const quizSpec={version:1,type:'quiz',title:'极限题卡校验',stem:'求极限 $\\lim_{x\\to0}\\frac{\\sin x-x}{x^3}$',options:['$-\\frac{1}{6}$','$\\frac{1}{6}$','$0$','$-\\frac13$'],answer:0,explanation:'泰勒展开 $\\sin x=x-\\frac{x^3}{6}+o(x^3)$'};
+ const ganttSpec={version:1,type:'gantt',title:'复习排期',tasks:[{label:'数学二',start:0,duration:4,progress:25},{label:'408',start:2,duration:5,progress:40}],unit:'天'};
+ const graphSpec={version:1,type:'graph',title:'二叉树判定',nodes:[{id:'start',label:'开始',layer:0,kind:'terminal'},{id:'q',label:'节点为空？',layer:1,kind:'decision'},{id:'yes',label:'返回',layer:2},{id:'no',label:'继续遍历',layer:2}],edges:[{from:'start',to:'q'},{from:'q',to:'yes',label:'是'},{from:'q',to:'no',label:'否'}]};
+ assert.equal(parseWidget(JSON.stringify(ganttSpec)).tasks.length,2);assert.equal(parseWidget(JSON.stringify(graphSpec)).edges.length,3);
+ assert.equal(parseWidget(JSON.stringify({...ganttSpec,tasks:[{label:'无效',start:365,duration:2}]})),null);
+ assert.equal(parseWidget(JSON.stringify({...graphSpec,edges:[{from:'start',to:'missing'}]})),null);
+ const richPage=await browser.newPage({viewport:{width:1100,height:850}});
+ try{
+  await richPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'渲染测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  const richContent=[quizSpec,ganttSpec,graphSpec].map(s=>richFence+'evera-ui\n'+JSON.stringify(s)+'\n'+richFence).join('\n\n')+'\n\n'+richFence+'html\n<h1>独立网页测试</h1><script>parent.window.PREVIEW_RAN=true</script><img src="https://example.invalid/leak" onerror="parent.window.PREVIEW_RAN=true"><a href="https://example.invalid/escape">链接</a>\n'+richFence;
+  await richPage.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:richContent}}]})}));
+  let external=0;await richPage.route('https://example.invalid/**',route=>{external++;return route.abort()});
+  await richPage.goto(origin+'/chat-next/');await richPage.getByRole('textbox',{name:'输入问题'}).fill('生成极限题、甘特图、流程图和网页');await richPage.getByRole('button',{name:'发送',exact:true}).click();
+  const quiz=richPage.getByLabel('极限题卡校验');await quiz.locator('.widget-math .katex').first().waitFor();assert.equal(await quiz.locator('.widget-option .katex').count(),4);
+  await quiz.locator('.widget-option').first().click();await quiz.getByRole('button',{name:'提交答案'}).click();await quiz.getByText('回答正确。',{exact:true}).waitFor();assert(await quiz.locator('[role=status] .katex').count()>0);
+  await richPage.getByLabel('甘特图',{exact:true}).getByRole('button',{name:'数学二，开始 0，工期 4天'}).click();await richPage.getByText('数学二：开始 0，结束 4，完成 25%',{exact:true}).waitFor();
+  await richPage.getByLabel('分支流程图',{exact:true}).getByRole('button',{name:'节点为空？'}).click();assert.equal(await richPage.locator('.widget-graph-scroll [role=status]').textContent(),'节点为空？');
+  await richPage.getByRole('button',{name:'网页预览',exact:true}).click();const iframe=richPage.locator('iframe[title="隔离 HTML 网页预览"]');assert.equal(await iframe.getAttribute('sandbox'),'');await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').getByRole('heading',{name:'独立网页测试'}).waitFor();
+  assert.equal(await richPage.evaluate(()=>window.PREVIEW_RAN),undefined);assert.equal(external,0);
+  assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('script').count(),0);
+  assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('a').getAttribute('href'),null);
+  await richPage.screenshot({path:'test-results/rich-rendering.png'});
+ }finally{await richPage.close()}
+ console.log('Rich rendering: KaTeX quiz, native graph and Gantt, sandboxed static HTML passed');
+
+
  const fences='\x60\x60\x60';
  const artifactFixture=[{id:'a1',role:'assistant',content:[{type:'text',text:fences+'html\n<h1>Artifact preview</h1>\n'+fences+'\n'+fences+'evera-ui\n{}\n'+fences+'\n'+fences+'python\nprint(1)'}]},{id:'u1',role:'user',content:[{type:'text',text:fences+'js\nprivate input\n'+fences}]}];
  const extracted=extractArtifacts(artifactFixture);assert.equal(extracted.length,1);assert.equal(extracted[0].code,'<h1>Artifact preview</h1>');assert(artifactFilename(extracted[0]).endsWith('.html'));
