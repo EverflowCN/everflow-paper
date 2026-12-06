@@ -53,7 +53,7 @@ try{
  await page.getByText('模拟回答：',{exact:false}).first().waitFor({timeout:20000});
  await page.getByText('深度思考',{exact:true}).click();await page.getByText('模拟推导',{exact:true}).waitFor();
  await page.locator('.katex').first().waitFor();assert.equal(calls,1);
- await page.waitForFunction(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')||'[]').some(t=>t.messages.some(m=>m.role==='assistant')));
+ await page.waitForFunction(async()=>await new Promise(resolve=>{const open=indexedDB.open('evera-chat-next-history-v1',1);open.onerror=()=>resolve(false);open.onsuccess=()=>{const db=open.result;const get=db.transaction('state').objectStore('state').get('threads');get.onsuccess=()=>{resolve((get.result||[]).some(t=>t.messages.some(m=>m.role==='assistant')));db.close()};get.onerror=()=>{resolve(false);db.close()}}}));
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'test-results/mock-api.png',fullPage:true});
  console.log('Mock streaming, reasoning, KaTeX and local persistence passed');
@@ -82,5 +82,16 @@ try{
  assert.equal(await page.locator('select').count(),0);
  assert.deepEqual(errors,[]);
  console.log('Model discovery, connection check and history rename/pin/archive passed');
+ await page.waitForFunction(async()=>await new Promise(resolve=>{const req=indexedDB.open('evera-chat-next-history-v1',1);req.onerror=()=>resolve(false);req.onsuccess=()=>{const db=req.result;const get=db.transaction('state').objectStore('state').get('threads');get.onsuccess=()=>{resolve((get.result||[]).some(t=>t.title==='积分复习'&&t.pinned&&t.archived));db.close()};get.onerror=()=>{resolve(false);db.close()}}}));
+ await page.reload();
+ await page.getByRole('button',{name:'归档',exact:true}).click();
+ await page.getByRole('button',{name:'积分复习',exact:true}).click();
+ await page.getByText('模拟回答：',{exact:false}).first().waitFor();
+ console.log('IndexedDB archive survives reload');
+ const migrated=await browser.newPage();
+ try{await migrated.addInitScript(()=>localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([{id:'legacy-thread',title:'旧历史迁移',messages:[{id:'legacy-user',role:'user',content:[{type:'text',text:'迁移测试'}]}]}])));
+ await migrated.goto(origin+'/chat-next/');await migrated.getByRole('button',{name:'旧历史迁移',exact:true}).click();await migrated.getByText('迁移测试',{exact:true}).waitFor();assert.equal(await migrated.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')).length),1);
+ console.log('Legacy localStorage migration preserves original snapshot');
+ }finally{await migrated.close()}
  }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
 }finally{await browser?.close();server.close()}
