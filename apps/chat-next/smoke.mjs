@@ -1,5 +1,6 @@
 import {chromium} from 'playwright';
 import {buildContext,quotedDraft} from './src/context-window.js';
+import {sessionMatches,referenceDraft} from './src/session-reference.js';
 import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
 import {readUsage,mergeUsage} from './src/request-usage.js';
@@ -20,6 +21,21 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ const refFixture=[{id:'old',title:'线代笔记',messages:[{role:'assistant',content:[{type:'reasoning',text:'SECRET_REASONING'},{type:'text',text:'特征值计算'}]}]},{id:'current',title:'当前',messages:[{role:'user',content:[{type:'text',text:'特征值'}]}]},{id:'archive',archived:true,messages:[{role:'user',content:[{type:'text',text:'特征值'}]}]}];
+ const refs=sessionMatches(refFixture,'current','特征值');assert.equal(refs.length,1);assert(!referenceDraft(refs[0]).includes('SECRET_REASONING'));
+ const refPage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await refPage.addInitScript(({origin})=>{localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([{id:'old',title:'线代历史',customTitle:true,messages:[{id:'old-u',role:'user',content:[{type:'text',text:'特征值练习'}]},{id:'old-a',role:'assistant',content:[{type:'text',text:'矩阵对角化需要特征向量。'},{type:'reasoning',text:'PRIVATE_REASONING'}]}]}]));localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'引用测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]}))},{origin});
+  const calls=[];await refPage.route('**/v1/chat/completions',async route=>{calls.push(route.request().postDataJSON());await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'引用验证成功'}}]})})});
+  await refPage.goto(origin+'/chat-next/');const input=refPage.getByRole('textbox',{name:'输入问题'});await input.fill('继续解释');
+  await refPage.getByRole('button',{name:'引用历史会话',exact:true}).click();await refPage.getByRole('textbox',{name:'搜索历史会话内容'}).fill('对角化');
+  await refPage.locator('.session-reference-results button').click();assert.equal(calls.length,0);
+  await refPage.getByRole('button',{name:'插入引用'}).click();assert((await input.inputValue()).includes('矩阵对角化'));assert((await input.inputValue()).endsWith('继续解释'));assert(!(await input.inputValue()).includes('PRIVATE_REASONING'));assert.equal(calls.length,0);
+  await refPage.getByRole('button',{name:'发送',exact:true}).click();await refPage.getByText('引用验证成功',{exact:true}).waitFor();assert.equal(calls.length,1);assert(calls[0].messages.at(-1).content.includes('跨会话引用'));
+ }finally{await refPage.close()}
+ console.log('Cross-session reference: local search, explicit preview, no hidden reasoning or pre-send requests passed');
+
 
  const contextFixture=Array.from({length:10},(_,i)=>[{role:'user',content:[{type:'text',text:'问'+i+'x'.repeat(100)}]},{role:'assistant',content:[{type:'text',text:'答'+i}]}]).flat();
  const boundedContext=buildContext(contextFixture,{budget:250});assert.equal(boundedContext.stats.omitted,16);assert.equal(boundedContext.selected[0].role,'user');assert.equal(boundedContext.selected.at(-1).content[0].text,'答9');
