@@ -624,7 +624,8 @@ try{
   await smart.getByRole('button',{name:'发送',exact:true}).click();
   await smart.getByText(/智能解析测试通过/).waitFor({timeout:30000});
   assert.equal(paidCalls,1);
-  console.log('Smart routing: local search, no-match without API fallback, and explicit solve passed');
+  const sourceCard=smart.getByRole('region',{name:'本地资料引用'});await sourceCard.waitFor();const sourceToggle=sourceCard.getByRole('button',{name:/本地题库引用/});assert.equal(await sourceToggle.getAttribute('aria-expanded'),'false');await sourceToggle.click();await sourceCard.locator('.source-row').first().waitFor();assert.equal(await sourceCard.locator('.source-row').count(),1);assert((await sourceCard.locator('.source-row').innerText()).includes('2026'));assert.equal(await sourceCard.locator('.source-row a').count(),1);await sourceToggle.click();assert.equal(await sourceCard.locator('.source-content').count(),0);assert.equal(paidCalls,1);
+  console.log('Smart routing: local search, no-match without API fallback, explicit solve and collapsible source preview passed');
   await smart.getByRole('button',{name:'新对话',exact:true}).click();
   await smart.getByRole('button',{name:'开始408错题专项',exact:true}).click();
   assert.equal(await input.inputValue(),'开始408错题专项训练');
