@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
 import {readUsage,mergeUsage} from './src/request-usage.js';
 import {studySummary} from './src/study-dashboard.js';
 import {endpoint,normalizeApiKey} from './src/adapter.js';
@@ -17,6 +18,53 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ assert.equal(polynomial([0,0,1],2),4);assert.equal(derivative([0,0,1],2),4);
+ assert.equal(subnet('192.168.1.37',24).network,'192.168.1.0');assert.equal(subnet('192.168.1.37',24).broadcast,'192.168.1.255');
+ assert.deepEqual(cacheMapping(1024,16,64),{offset:0,set:0,tag:1,offsetBits:4,indexBits:6});
+ assert.equal(parseWidget('{"version":1,"title":"不安全","type":"html","html":"<script>window.evil=1</script>"}'),null);
+ assert.equal(parseWidget('{"version":1,"title":"无效","type":"function","coefficients":[1],"domain":[2,1]}'),null);
+ const specs=[
+  {version:1,title:'函数切线',type:'function',coefficients:[0,0,1],domain:[-2,2]},
+  {version:1,title:'快速排序演示',type:'algorithm',algorithm:'quicksort',values:[6,2,8,1]},
+  {version:1,title:'子网计算器',type:'calculator',calculator:'subnet'},
+  {version:1,title:'小测验',type:'quiz',stem:'2+2等于多少？',options:['3','4'],answer:1,explanation:'2+2=4'},
+  {version:1,title:'考点图表',type:'chart',items:[{label:'图',value:3},{label:'树',value:5}],unit:'题'},
+  {version:1,title:'学习流程',type:'flow',steps:['预习','练习']},
+  {version:1,title:'今日计划',type:'checklist',tasks:['数学','408']},
+  {version:1,title:'线性实验',type:'lab',inputs:[{label:'输入',min:0,max:10,value:1}],outputs:[{label:'输出',coefficients:[2],constant:1}]}
+ ];
+ for(const spec of specs)assert.equal(parseWidget(JSON.stringify(spec)).type,spec.type);
+ const fence=o=>'```evera-ui\n'+JSON.stringify(o)+'\n```';
+ const widgetPage=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  let calls=0;
+  await widgetPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'组件测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await widgetPage.route('**/v1/chat/completions',async route=>{const body=route.request().postDataJSON();assert(body.messages[0].content.includes('evera-ui'));const content=specs.slice(calls*3,(calls+1)*3).map(fence).join('\n\n');calls++;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content}}]})})});
+  await widgetPage.goto(origin+'/chat-next/');
+  const input=widgetPage.getByRole('textbox',{name:'输入问题'});
+  const send=async q=>{await input.fill(q);await widgetPage.getByRole('button',{name:'发送',exact:true}).click()};
+  await send('生成交互组件');
+  const plot=widgetPage.getByRole('region',{name:'函数切线',exact:true});await plot.waitFor();
+  const range=plot.getByRole('slider');await range.focus();await range.press('End');
+  await plot.getByText('4',{exact:true}).first().waitFor();
+  const sorter=widgetPage.getByRole('region',{name:'快速排序演示',exact:true});await sorter.getByRole('button',{name:'下一步'}).click();
+  await widgetPage.getByRole('region',{name:'子网计算器',exact:true}).getByText('192.168.1.0',{exact:true}).waitFor();
+  assert.equal(calls,1);
+  await send('生成第二组组件');
+  const quiz=widgetPage.getByRole('region',{name:'小测验',exact:true});await quiz.getByRole('button',{name:'B. 4',exact:true}).click();await quiz.getByRole('button',{name:'提交答案'}).click();await quiz.getByText(/回答正确/).waitFor();
+  await widgetPage.getByRole('region',{name:'考点图表',exact:true}).waitFor();await widgetPage.getByRole('region',{name:'学习流程',exact:true}).waitFor();
+  await send('生成第三组组件');
+  const checklist=widgetPage.getByRole('region',{name:'今日计划',exact:true});await checklist.getByRole('checkbox',{name:'数学'}).check();
+  await checklist.getByText('已完成 1 / 2',{exact:true}).waitFor();
+  const lab=widgetPage.getByRole('region',{name:'线性实验',exact:true});await lab.getByRole('slider').focus();await lab.getByRole('slider').press('End');await lab.getByText('21',{exact:true}).waitFor();
+  assert.equal(calls,3);assert.equal(await widgetPage.locator('.evera-widget').count(),8);
+  await widgetPage.waitForFunction(async()=>await new Promise(resolve=>{const req=indexedDB.open('evera-chat-next-history-v1',1);req.onerror=()=>resolve(false);req.onsuccess=()=>{const db=req.result;const g=db.transaction('state').objectStore('state').get('threads');g.onsuccess=()=>{resolve((g.result||[]).some(t=>t.messages.filter(m=>m.role==='assistant').length===3));db.close()};g.onerror=()=>{db.close();resolve(false)}}}));
+  await widgetPage.screenshot({path:'test-results/generative-ui-390.png',fullPage:true});
+  await widgetPage.reload();await widgetPage.getByRole('button',{name:'展开侧栏'}).click();await widgetPage.getByRole('button',{name:'生成交互组件',exact:true}).click();
+  await widgetPage.getByRole('region',{name:'今日计划',exact:true}).getByText('已完成 1 / 2',{exact:true}).waitFor();assert.equal(calls,3);
+  console.log('Generative UI: eight declarative widget types, local interaction and saved checklist passed');
+ }finally{await widgetPage.close()}
+
  assert.equal(readUsage(null,'custom'),null);
  assert.equal(readUsage({prompt_tokens:0,completion_tokens:12},'custom').total,12);
  assert.equal(readUsage({prompt_tokens:3,completion_tokens:2,cost:0.01},'custom').cost,null);
