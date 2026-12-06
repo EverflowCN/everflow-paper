@@ -310,6 +310,8 @@ try{
   await documentPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'文档测试',base:origin+'/v1',model:'mock-model',key:'',remember:false,agentTools:true}]})),{origin});
   let requests=0;
   await documentPage.route('**/v1/chat/completions',async route=>{requests++;const body=route.request().postDataJSON();assert(!body.tools);assert(body.messages.at(-1).content.includes('KEEP_THIS'));assert(!body.messages.at(-1).content.includes('REMOVE_THIS'));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'文档分析完成'}}]})})});
+  documentPage.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('PDF browser:',m.text().slice(0,800))});
+  documentPage.on('pageerror',e=>console.log('PDF page error:',e.message));
   await documentPage.goto(origin+'/chat-next/');
   const picker=documentPage.getByLabel('选择文档文件'),dialog=documentPage.getByRole('dialog',{name:'文档文字预览'});
   await picker.setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('KEEP_THIS\nREMOVE_THIS')});
@@ -322,7 +324,7 @@ try{
   await preview.waitFor({timeout:30000});assert((await preview.inputValue()).includes('LOCAL PDF CONTENT'));assert((await preview.inputValue()).includes('第 1 页'));assert.equal(requests,1);
   await documentPage.screenshot({path:'test-results/document-preview-390.png',fullPage:true});
   const before=await preview.inputValue();await preview.fill(before+'\nEDITED');await dialog.getByRole('button',{name:'页面预览',exact:true}).click();
-  const first=dialog.locator('canvas[data-ready="true"]');await first.waitFor({timeout:30000});assert.equal(await first.getAttribute('aria-label'),'PDF 第 1 页');assert(await dialog.getByRole('button',{name:'上一页',exact:true}).isDisabled());const w1=await first.evaluate(c=>c.width);
+  const first=dialog.locator('canvas[data-ready="true"]');await first.waitFor({timeout:30000}).catch(async e=>{console.error('PDF preview failure:',await dialog.innerText());await documentPage.screenshot({path:'test-results/pdf-preview-failure.png'});throw e});assert.equal(await first.getAttribute('aria-label'),'PDF 第 1 页');assert(await first.evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4)if(d[i]<160&&d[i+1]<160&&d[i+2]<160&&d[i+3]>0)return true;return false}),'PDF page must contain visible ink');assert(await dialog.getByRole('button',{name:'上一页',exact:true}).isDisabled());const w1=await first.evaluate(c=>c.width);
   await dialog.getByRole('button',{name:'下一页',exact:true}).click();await dialog.locator('canvas[data-ready="true"][aria-label="PDF 第 2 页"]').waitFor({timeout:30000});assert.notEqual(await first.evaluate(c=>c.width),w1);assert(await dialog.getByRole('button',{name:'下一页',exact:true}).isDisabled());
   await documentPage.screenshot({path:'test-results/pdf-page-preview-390.png',fullPage:true});
   await dialog.getByRole('button',{name:'上一页',exact:true}).click();await dialog.locator('canvas[data-ready="true"][aria-label="PDF 第 1 页"]').waitFor({timeout:30000});
