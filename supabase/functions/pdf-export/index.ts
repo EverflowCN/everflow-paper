@@ -4,6 +4,11 @@ const url=Deno.env.get('SUPABASE_URL')!;
 const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
 const jwks=createRemoteJWKSet(new URL('https://token.actions.githubusercontent.com/.well-known/jwks'));
 const WORKER_CAPACITY=2;
+// Enable only when every claiming worker supports v2 and staging tests pass.
+const PAIR_ENABLED=Deno.env.get('EVERFLOW_PDF_PAIR_ENABLED')==='true';
+const PAIR_SCHEMA='everflow-pdf-export-v2';
+const BOOK_FLAGS=['cover','contents','duplex','keepQuestion','evenPages','source','quickKey'];
+const PAIR_LIMIT=20*1024*1024;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const headers={'Content-Type':'application/json','Cache-Control':'no-store'};
 function reply(body:unknown,status=200){return new Response(JSON.stringify(body),{status,headers})}
@@ -97,8 +102,17 @@ Deno.serve(async(req)=>{
    if(req.method!=='POST')return reply({error:'Method not allowed'},405);
    if(action==='cleanup'){
     const now=new Date().toISOString();
-    const {data:expired,error}=await db.from('pdf_export_jobs').select('id,user_id,object_path').lte('expires_at',now).limit(100);if(error)throw error;
-    const paths=[...new Set((expired||[]).map((x:any)=>x.object_path||`${x.user_id}/${x.id}.pdf`).filter(Boolean))];
+    const {data:expired,error}=await db.from('pdf_export_jobs').select('id,user_id,object_path,payload').lte('expires_at',now).limit(100);if(error)throw error;
+    const paths:string[]=[];
+    for(const x of expired||[]){
+     if(x.payload?.schema===PAIR_SCHEMA){
+      const prefix=x.user_id+'/'+x.id;
+      const {data:files,error:listError}=await db.storage.from('exam-pdfs').list(prefix,{limit:1000});
+      if(listError)throw listError;
+      if((files||[]).length>=1000)throw new Error('Pair cleanup requires pagination');
+      for(const file of files||[])if(/^[0-9a-f-]{36}-(questions|answers)\.pdf$/i.test(file.name))paths.push(prefix+'/'+file.name);
+     }else paths.push(x.object_path||x.user_id+'/'+x.id+'.pdf');
+    }
     if(paths.length){const {error:removeError}=await db.storage.from('exam-pdfs').remove(paths);if(removeError)throw removeError;}
     const ids=(expired||[]).map((x:any)=>x.id);
     if(ids.length){const {error:deleteError}=await db.from('pdf_export_jobs').delete().in('id',ids);if(deleteError)throw deleteError;}
@@ -124,7 +138,27 @@ Deno.serve(async(req)=>{
    if(!uuid.test(id)||!uuid.test(lease))return reply({error:'Invalid lease'},400);
    const {data:job}=await db.from('pdf_export_jobs').select('*').eq('id',id).eq('lease_token',lease).gt('lease_until',new Date().toISOString()).in('status',['preparing','compiling','storing']).maybeSingle();
    if(!job)return reply({error:'Lease expired'},409);
+   if(action==='upload_pair'){
+    if(job.payload?.schema!==PAIR_SCHEMA||job.payload?.exportMode!=='separate'||job.status!=='storing')return reply({error:'Invalid pair job'},409);
+    const size=Number(req.headers.get('Content-Length')||0);
+    if(size>PAIR_LIMIT+4096)return reply({error:'Pair exceeds size limit'},413);
+    if(!req.headers.get('Content-Type')?.startsWith('multipart/form-data;'))return reply({error:'Invalid pair content type'},400);
+    let form:FormData;try{form=await req.formData()}catch{return reply({error:'Invalid pair body'},400)}
+    const q=form.get('questions'),a=form.get('answers');
+    if([...form.keys()].length!==2||!(q instanceof File)||!(a instanceof File)||q.size+a.size>PAIR_LIMIT)return reply({error:'Invalid pair files'},400);
+    const files=[q,a];
+    for(const file of files)if(file.type!=='application/pdf'||new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=='%PDF-')return reply({error:'Invalid PDF edition'},400);
+    const prefix=job.user_id+'/'+id+'/'+lease,paths=[prefix+'-questions.pdf',prefix+'-answers.pdf'];
+    const storage=db.storage.from('exam-pdfs');
+    // Both files must exist before completion; lease-specific names isolate retries.
+    for(let i=0;i<2;i++){const {error}=await storage.upload(paths[i],files[i],{contentType:'application/pdf',upsert:true});if(error)throw error;}
+    const {data:done,error:de}=await db.from('pdf_export_jobs').update({status:'completed',object_path:paths[0],updated_at:new Date().toISOString()}).eq('id',id).eq('lease_token',lease).eq('status','storing').gt('lease_until',new Date().toISOString()).select('id');
+    if(de)throw de;
+    if(!done?.length){return reply({error:'Lease expired'},409)}
+    return reply({ok:true});
+   }
    if(action==='upload'){
+    if(job.payload?.schema===PAIR_SCHEMA)return reply({error:'Pair job requires a v2 worker'},409);
     const bytes=new Uint8Array(await req.arrayBuffer());
     if(bytes.length>20971520||new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')return reply({error:'Invalid PDF'},400);
     const path=`${job.user_id}/${job.id}.pdf`;
@@ -186,7 +220,7 @@ Deno.serve(async(req)=>{
    const cfg=await exportConfig(),quota=await quotaSnapshot(user.id,manager,cfg);
    if(!cfg.enabled)return reply({error:'pdf_disabled',message:'PDF 导出当前由管理员暂停。',quota},403);
    const snap=await workerSnapshot(),questionCount=Math.max(1,Math.min(100,Number(endpoint.searchParams.get('count'))||40)),eta=etaFor('queued',1,snap.fast,snap.workers.total,questionCount,snap.workers.busy);
-   return reply({...eta,workers:snap.workers,questionCount,quota});
+   return reply({...eta,workers:snap.workers,questionCount,quota,pairEnabled:PAIR_ENABLED});
   }
   let job:any;
   if(req.method==='POST'){
@@ -195,11 +229,18 @@ Deno.serve(async(req)=>{
    if(!cfg.enabled)return reply({error:'pdf_disabled',message:'PDF 导出当前由管理员暂停。',quota:await quotaSnapshot(user.id,manager,cfg)},403);
    const raw=await req.text();if(raw.length>50000)return reply({error:'试卷数据过大'},413);
    const body=JSON.parse(raw);
-   if(body.schema!=='everflow-pdf-export-v1'||body.template!=='exam-A4'||!['compact','spacious'].includes(body.layout)||!uuid.test(body.requestId||'')||!Array.isArray(body.questions)||body.questions.length<1||body.questions.length>100)return reply({error:'试卷参数无效'},400);
+   if(!['everflow-pdf-export-v1',PAIR_SCHEMA].includes(body.schema)||body.template!=='exam-A4'||!['compact','spacious'].includes(body.layout)||!uuid.test(body.requestId||'')||!Array.isArray(body.questions)||body.questions.length<1||body.questions.length>100)return reply({error:'试卷参数无效'},400);
    const questions=body.questions.map((q:any)=>({source:q.source,id:String(q.id||'')}));
    if(questions.some((q:any)=>q.source==='zhenti'?!/^20\d{2}-(?:[1-9]|[1-3]\d|4[0-7])$/.test(q.id):q.source==='relax'?!/^[a-z]{2,4}-\d{1,3}-\d{1,4}$/.test(q.id):true)||new Set(questions.map((q:any)=>q.source+':'+q.id)).size!==questions.length)return reply({error:'题号无效或重复'},400);
    if(body.includeAnswers!==undefined&&typeof body.includeAnswers!=='boolean')return reply({error:'答案选项无效'},400);
-   const payload={schema:body.schema,template:'exam-A4',layout:body.layout,includeAnswers:body.includeAnswers===true,title:String(body.title||'408 组卷').slice(0,100),questions};
+   let bookFields={};
+   if(body.schema===PAIR_SCHEMA){
+    if(!PAIR_ENABLED)return reply({error:'pair_disabled',message:'分册导出尚未启用'},503);
+    const flags=body.bookOptions??{};
+    if(body.exportMode!=='separate'||body.answerDetail!=='detailed'||!flags||typeof flags!=='object'||Array.isArray(flags)||Object.keys(flags).some(k=>!BOOK_FLAGS.includes(k)||typeof flags[k]!=='boolean'))return reply({error:'分册设置无效'},400);
+    bookFields={exportMode:'separate',answerDetail:'detailed',bookOptions:Object.fromEntries(BOOK_FLAGS.map(k=>[k,flags[k]!==false]))};
+   }
+   const payload={schema:body.schema,template:'exam-A4',layout:body.layout,includeAnswers:body.includeAnswers===true,title:String(body.title||'408 组卷').slice(0,100),questions,...bookFields};
    const {data,error}=await db.rpc('pdf_export_enqueue',{p_user:user.id,p_key:body.requestId,p_payload:payload,p_priority:manager?10:0});
    if(error){
     const message=String(error.message||'');
@@ -235,7 +276,16 @@ Deno.serve(async(req)=>{
    result.message='已进入生成队列。预计时间会随当前队列与编译节点自动调整；关闭窗口后任务仍会继续。';
   }else if(job.status==='failed')result.message=job.error;
   else Object.assign(result,etaFor(job.status,1,fastWorker,result.workers.total,result.count));
-  if(job.status==='completed'&&job.object_path){const {data,error}=await db.storage.from('exam-pdfs').createSignedUrl(job.object_path,600);if(error)throw error;result.downloadUrl=data.signedUrl;}
+  result.exportMode=job.payload?.schema===PAIR_SCHEMA?'separate':'legacy';
+  if(job.status==='completed'&&job.object_path){
+   const storage=db.storage.from('exam-pdfs');
+   const {data,error}=await storage.createSignedUrl(job.object_path,600);if(error)throw error;
+   if(job.payload?.schema===PAIR_SCHEMA){
+    if(!job.object_path.endsWith('-questions.pdf'))throw new Error('Invalid pair object path');
+    const {data:answer,error:ae}=await storage.createSignedUrl(job.object_path.replace(/-questions\.pdf$/,'-answers.pdf'),600);if(ae)throw ae;
+    result.downloads={questions:data.signedUrl,answers:answer.signedUrl};
+   }else result.downloadUrl=data.signedUrl;
+  }
   return reply(result,req.method==='POST'?202:200);
  }catch(error){console.error('pdf-export',error instanceof Error?error.message:'error');return reply({error:'PDF 服务暂时不可用，请稍后重试'},503)}
 });
