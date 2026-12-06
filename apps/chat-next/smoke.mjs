@@ -59,6 +59,44 @@ try{
  }finally{await railPage.close()}
  console.log('Turn rail: preview, exact jump, keyboard, scroll tracking, mobile, no additional API requests passed');
 
+ // Seed 88 historical turns, then exercise the overflow rail without model calls.
+ const longRail=await browser.newPage({viewport:{width:1440,height:900}});
+ try{
+  await longRail.addInitScript(()=>{
+   const make=(id,n)=>({id,title:'历史导航 '+id,customTitle:true,messages:Array.from({length:n},(_,i)=>[
+    {id:id+'-u-'+i,role:'user',content:[{type:'text',text:'历史问题 '+(i+1)}]},
+    {id:id+'-a-'+i,role:'assistant',content:[{type:'text',text:'历史回答 '+(i+1)+'\n\n'+Array.from({length:7},(_,j)=>'复习内容 '+(j+1)).join('\n\n')}]}
+   ]).flat()});
+   localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([make('长会话',88),make('短会话',2)]));
+  });
+  let calls=0;await longRail.route('**/chat/completions',async route=>{calls++;await route.abort()});
+  await longRail.goto(origin+'/chat-next/');
+  await longRail.getByRole('button',{name:'历史导航 长会话',exact:true}).click();
+  const rail=longRail.getByRole('navigation',{name:'当前对话轮次导航'});
+  await rail.waitFor();assert.equal(await rail.getByRole('button').count(),88);
+  const scroll=rail.locator('.turn-rail-scroll');
+  assert(await scroll.evaluate(el=>el.scrollHeight>el.clientHeight));
+  await rail.getByRole('button',{name:/跳转到第 1 轮：/}).focus();
+  await rail.getByRole('button',{name:/跳转到第 1 轮：/}).press('Enter');
+  await longRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮：'));
+  await rail.getByRole('button',{name:/跳转到第 1 轮：/}).press('End');
+  await rail.getByRole('button',{name:/跳转到第 88 轮：/}).press('Enter');
+  await longRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 88 轮：'));
+  await rail.getByRole('button',{name:/跳转到第 88 轮：/}).hover();
+  await rail.getByRole('tooltip').getByText('历史问题 88',{exact:true}).waitFor();
+  await longRail.waitForFunction(()=>{const t=document.querySelector('.turn-rail-preview')?.getBoundingClientRect(),v=document.querySelector('.viewport').getBoundingClientRect(),f=document.querySelector('.footer').getBoundingClientRect();return t&&t.top>=v.top-1&&t.bottom<=Math.min(v.bottom,f.top)+1});
+  await longRail.screenshot({path:'test-results/turn-rail-long-history.png'});
+  await longRail.getByRole('button',{name:'历史导航 短会话',exact:true}).click();
+  await rail.waitFor();assert.equal(await rail.getByRole('button').count(),2);
+  assert.equal(await rail.getByRole('button',{name:/跳转到第 88 轮：/}).count(),0);
+  await longRail.reload();
+  await longRail.getByRole('button',{name:'历史导航 长会话',exact:true}).click();
+  await rail.waitFor();assert.equal(await rail.getByRole('button').count(),88);
+  assert.equal(calls,0);
+ }finally{await longRail.close()}
+ console.log('Long turn rail: 88 restored turns, overflow, keyboard, preview bounds, conversation switching and zero model requests passed');
+
+
 
  // A valid tiny one-page PDF, generated locally without a fixture dependency.
  const makeTextPDF=()=>{

@@ -60,7 +60,7 @@
 .turn-rail-mark:hover:before,.turn-rail-mark:focus-visible:before{width:18px;opacity:.85}
 .turn-rail-mark[aria-current=true]:before{width:20px;background:var(--ink);opacity:1}
 .turn-rail-mark:focus-visible{outline-offset:-1px}
-.turn-rail-preview{position:absolute;right:100%;top:50%;transform:translateY(-50%);width:min(290px,calc(100vw - 64px));max-height:150px;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);box-shadow:0 4px 18px #0002;pointer-events:none;font-size:12px;line-height:1.45}
+ .turn-rail-preview{position:absolute;right:calc(100% + 4px);top:50%;transform:translateY(-50%);width:min(290px,calc(100vw - 64px));max-height:150px;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);box-shadow:0 4px 18px #0002;pointer-events:none;font-size:12px;line-height:1.45}
 .turn-rail-preview small,.turn-rail-preview span{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 .turn-rail-preview strong{font-weight:600;overflow-wrap:anywhere}
 .turn-rail-preview span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
