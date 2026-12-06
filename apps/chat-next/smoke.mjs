@@ -21,7 +21,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 const roots={dist:resolve('dist'),site:resolve('../../site')};
-const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.woff':'font/woff'};
+const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.woff':'font/woff','.wasm':'application/wasm','.bcmap':'application/octet-stream','.pfb':'application/octet-stream','.ttf':'font/ttf'};
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;const next=path.startsWith('/chat-next/');const root=next?roots.dist:roots.site;const file=resolve(root,'.'+(next?path.slice('/chat-next'.length):path)+(path.endsWith('/')?'index.html':''));if(!file.startsWith(root+'/'))throw Error('invalid path');const body=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});res.end(body)}catch{res.writeHead(404);res.end('not found')}});
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const origin='http://127.0.0.1:'+server.address().port;
@@ -30,6 +30,19 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ // Verify actual chrome geometry, no horizontal overflow and touch-safe pet docking.
+ for(const [width,height,touch,label] of [[1440,900,false,'desktop'],[1180,820,true,'tablet-landscape'],[820,1180,true,'tablet-portrait'],[390,844,true,'phone'],[320,650,true,'phone-small']]){
+  const p=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch,reducedMotion:'reduce'});
+  try{
+   await p.addInitScript(()=>localStorage.setItem('evera-ui-pet-v1',JSON.stringify({enabled:true,floating:true})));
+   await p.goto(origin+'/chat-next/');await p.getByRole('textbox',{name:'输入问题'}).waitFor();
+   await p.getByRole('textbox',{name:'输入问题'}).fill('三端排版检查');
+   const bounds=await p.evaluate(()=>{const v=innerWidth,h=innerHeight,rect=s=>document.querySelector(s)?.getBoundingClientRect(),send=rect('.composer .send'),top=rect('.top .right'),composer=rect('.composer'),mode=rect('.mode-buttons');return {v,h,overflow:document.documentElement.scrollWidth>v+1,top:top.right<=v+1,send:send.right<=v+1&&send.bottom<=h+1&&send.left>=0,composer:composer.left>=0&&composer.right<=v+1,mode:mode.left>=0&&mode.right<=v+1,floating:!!document.querySelector('[data-grokbot-floating]')}});
+   assert(!bounds.overflow&&bounds.top&&bounds.send&&bounds.composer&&bounds.mode,JSON.stringify({label,bounds}));if(touch)assert.equal(bounds.floating,false);
+   await p.screenshot({path:'test-results/responsive-'+label+'.png'});
+  }finally{await p.close()}
+ }
+ console.log('Desktop/tablet/phone geometry and touch docking passed');
  const motionPage=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
  try{
   await motionPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'Motion 测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
@@ -297,10 +310,10 @@ try{
 
 
 
- // A valid tiny one-page PDF, generated locally without a fixture dependency.
+ // A valid tiny two-page PDF, generated locally without a fixture dependency.
  const makeTextPDF=()=>{
   const stream='BT /F1 12 Tf 40 100 Td (LOCAL PDF CONTENT) Tj ET';
-  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'];
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>'];
   let data='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(data.length);data+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});const xref=data.length;
   data+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
   return Buffer.from(data,'ascii');
@@ -310,6 +323,8 @@ try{
   await documentPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'文档测试',base:origin+'/v1',model:'mock-model',key:'',remember:false,agentTools:true}]})),{origin});
   let requests=0;
   await documentPage.route('**/v1/chat/completions',async route=>{requests++;const body=route.request().postDataJSON();assert(!body.tools);assert(body.messages.at(-1).content.includes('KEEP_THIS'));assert(!body.messages.at(-1).content.includes('REMOVE_THIS'));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'文档分析完成'}}]})})});
+  documentPage.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('PDF browser:',m.text().slice(0,800))});
+  documentPage.on('pageerror',e=>console.log('PDF page error:',e.message));
   await documentPage.goto(origin+'/chat-next/');
   const picker=documentPage.getByLabel('选择文档文件'),dialog=documentPage.getByRole('dialog',{name:'文档文字预览'});
   await picker.setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('KEEP_THIS\nREMOVE_THIS')});
@@ -321,6 +336,12 @@ try{
   await picker.setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:makeTextPDF()});
   await preview.waitFor({timeout:30000});assert((await preview.inputValue()).includes('LOCAL PDF CONTENT'));assert((await preview.inputValue()).includes('第 1 页'));assert.equal(requests,1);
   await documentPage.screenshot({path:'test-results/document-preview-390.png',fullPage:true});
+  const before=await preview.inputValue();await preview.fill(before+'\nEDITED');await dialog.getByRole('button',{name:'页面预览',exact:true}).click();
+  const first=dialog.locator('canvas[data-ready="true"]');await first.waitFor({timeout:30000}).catch(async e=>{console.error('PDF preview failure:',await dialog.innerText());await documentPage.screenshot({path:'test-results/pdf-preview-failure.png'});throw e});assert.equal(await first.getAttribute('aria-label'),'PDF 第 1 页');assert(await first.evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4)if(d[i]<160&&d[i+1]<160&&d[i+2]<160&&d[i+3]>0)return true;return false}),'PDF page must contain visible ink');assert(await dialog.getByRole('button',{name:'上一页',exact:true}).isDisabled());const w1=await first.evaluate(c=>c.width);
+  await dialog.getByRole('button',{name:'下一页',exact:true}).click();await dialog.locator('canvas[data-ready="true"][aria-label="PDF 第 2 页"]').waitFor({timeout:30000});assert.notEqual(await first.evaluate(c=>c.width),w1);assert(await dialog.getByRole('button',{name:'下一页',exact:true}).isDisabled());
+  await documentPage.screenshot({path:'test-results/pdf-page-preview-390.png',fullPage:true});
+  await dialog.getByRole('button',{name:'上一页',exact:true}).click();await dialog.locator('canvas[data-ready="true"][aria-label="PDF 第 1 页"]').waitFor({timeout:30000});
+  await dialog.getByRole('button',{name:'文字预览',exact:true}).click();assert.equal(await preview.inputValue(),before+'\nEDITED');assert.equal(requests,1);
   await dialog.getByRole('button',{name:'取消',exact:true}).click();assert.equal(requests,1);
  }finally{await documentPage.close()}
  console.log('Document preview: local text/PDF extraction, edit, explicit send, no auto tools passed');
@@ -831,8 +852,11 @@ try{
   await oldChat.getByRole('textbox',{name:'输入问题'}).fill('TCP');const ghost=oldChat.getByRole('button',{name:'补全为 TCP 三次握手的状态变化与易错点'});await ghost.waitFor();await ghost.click();assert.match(await oldChat.getByRole('textbox',{name:'输入问题'}).inputValue(),/TCP 三次握手/);assert.equal(await oldChat.locator('.message.user').count(),0);
   await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).click();await oldChat.locator('.messages').getByText('旧版回答',{exact:true}).waitFor();
   const more=oldChat.locator('.message.assistant').last().getByRole('button',{name:'更多消息操作'});await more.click();const download=oldChat.getByRole('button',{name:'保存文本',exact:true});await download.waitFor();await oldChat.keyboard.press('Escape');await download.waitFor({state:'hidden'});await more.click();const dl=oldChat.waitForEvent('download');await download.click();assert.equal((await dl).suggestedFilename(),'Evera-message.txt');const notices=oldChat.getByLabel('操作通知',{exact:true});await notices.locator('.motion-toast').filter({hasText:'已发起文本下载'}).waitFor();assert.equal(await notices.locator('.motion-toast').first().evaluate(el=>getComputedStyle(el).animationName),'none');await notices.getByRole('button',{name:'关闭此通知'}).click();await notices.waitFor({state:'hidden'});assert.equal(await oldChat.getByRole('link',{name:'返回旧版聊天'}).count(),0);
+  await oldChat.getByRole('button',{name:'学习统计',exact:true}).click();const plan=oldChat.getByLabel('手动学习计划');await plan.getByRole('textbox',{name:'新增学习任务'}).fill('复盘数学二');await plan.getByRole('button',{name:'添加',exact:true}).click();await plan.getByRole('textbox',{name:'新增学习任务'}).fill('练习408');await plan.getByRole('button',{name:'添加',exact:true}).click();await plan.getByRole('button',{name:'上移 练习408'}).click();assert.match(await plan.locator('li').first().innerText(),/练习408/);await plan.getByRole('checkbox',{name:'练习408'}).check();await oldChat.getByRole('button',{name:'关闭学习统计'}).click();
   await oldChat.reload();await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).waitFor();assert.equal(await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).count(),1);assert.equal(await oldChat.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-history-v1')).length),1);
-  console.log('Old chat redirects; one-time text migration and unsent prompt suggestions passed');
+  await oldChat.getByRole('button',{name:'学习统计',exact:true}).click();const restoredPlan=oldChat.getByLabel('手动学习计划');assert.match(await restoredPlan.locator('li').first().innerText(),/练习408/);assert(await restoredPlan.getByRole('checkbox',{name:'练习408'}).isChecked());await oldChat.getByRole('button',{name:'关闭学习统计'}).click();
+  await oldChat.keyboard.press('Control+k');const cmd=oldChat.getByRole('dialog',{name:'全局快捷命令'});await cmd.getByRole('combobox').fill('Motion UI Lab');await cmd.getByRole('option',{name:/Motion UI Lab/}).click();const lab=oldChat.getByRole('dialog',{name:'Motion UI Lab'});await lab.waitFor();await lab.getByRole('button',{name:'查题',exact:true}).click();assert.equal(await lab.getByRole('button',{name:'查题',exact:true}).getAttribute('aria-pressed'),'true');await lab.getByRole('button',{name:'切换状态',exact:true}).click();await lab.getByRole('button',{name:'已完成',exact:true}).waitFor();await oldChat.keyboard.press('Escape');await lab.waitFor({state:'hidden'});
+  console.log('Old chat migration, study tasks and Motion UI Lab passed');
  }finally{await oldChat.close()}
  }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
 }finally{await browser?.close();server.close()}

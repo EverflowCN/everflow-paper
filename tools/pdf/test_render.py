@@ -30,6 +30,21 @@ class AnswerExport(unittest.TestCase):
    self.assertIn('第二题解析',answers)
 
 class Safety(unittest.TestCase):
+ def test_bounded_asset_retry(self):
+  from render import fetch
+  from urllib.error import HTTPError
+  from io import BytesIO
+  with patch('render.urllib.request.build_opener') as factory,patch('render.time.sleep') as sleep:
+   opener=factory.return_value
+   opener.open.side_effect=[HTTPError('https://evera.top/data/test',503,'temporary',{},None),BytesIO(b'ok')]
+   self.assertEqual(fetch('https://evera.top/data/test'),b'ok')
+   self.assertEqual(opener.open.call_count,2)
+   sleep.assert_called_once_with(1)
+   opener.open.reset_mock();opener.open.side_effect=HTTPError('https://evera.top/data/test',403,'denied',{},None)
+   with self.assertRaises(HTTPError):fetch('https://evera.top/data/test')
+   self.assertEqual(opener.open.call_count,1)
+   with self.assertRaises(ValueError):fetch('https://example.com/test')
+   self.assertEqual(opener.open.call_count,1)
  def test_tex_injection(self):
   for s in [r'\input{/etc/passwd}',r'$\input{secret}$',r'$^^5cinput{secret}$']:
    self.assertNotIn(r'\input{',rich(s))

@@ -1,0 +1,8 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {X,Layers,Check,ArrowUp,Info} from 'lucide-react';
+import {MotionGroup,CopyFeedback,GhostSuggestion,PromptSuggestions} from './MotionUI.jsx';
+export default function MotionLab({onClose}){
+ const ref=useRef(null),[mode,setMode]=useState('学习'),[draft,setDraft]=useState('TCP'),[done,setDone]=useState(false);
+ useEffect(()=>{const d=ref.current;d.showModal();return()=>{if(d.open)d.close()}},[]);
+ return <dialog ref={ref} className="service-picker motion-lab" aria-label="Motion UI Lab" onCancel={e=>{e.preventDefault();onClose()}}><header><h2>Motion UI Lab</h2><button className="icon" type="button" aria-label="关闭 Motion UI Lab" onClick={onClose}><X size={19}/></button></header><p className="question-note"><Info size={14}/> 本地交互样例 · 不请求模型、不修改学习记录</p><section><h3>Segmented control</h3><MotionGroup label="演示模式">{['学习','查题','解题'].map(v=><button key={v} type="button" aria-pressed={mode===v} onClick={()=>setMode(v)}>{v}</button>)}</MotionGroup></section><section><h3>Prompt suggestions</h3><PromptSuggestions visible={true} onChoose={setDraft}/><textarea aria-label="演示输入" value={draft} onChange={e=>setDraft(e.target.value)}/><GhostSuggestion draft={draft} onChoose={setDraft}/></section><section><h3>Copy feedback &amp; state transition</h3><div className="motion-lab-actions"><CopyFeedback text={draft} label="复制演示文本" showLabel/><button type="button" aria-pressed={done} onClick={()=>setDone(v=>!v)}>{done?<Check size={17}/>:<ArrowUp size={17}/>} {done?'已完成':'切换状态'}</button></div></section><small>复用 Chat Next 现有组件，统一 Lucide 图标及减少动态效果设置。</small></dialog>
+}

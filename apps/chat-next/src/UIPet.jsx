@@ -16,7 +16,7 @@ function snapshotOf(running,messages){
 function makeStore(initial){let snap=initial;const listeners=new Set();return {getSnapshot:()=>snap,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},set(next){if(JSON.stringify(snap)===JSON.stringify(next))return;snap=next;listeners.forEach(fn=>fn())},dispose(){listeners.clear()}}}
 function OriginalFace({state}){const sim=useRef(null),el=useRef(null),appearance=useAppearance();useEffect(()=>{if(!appearance.gazeAlways)return;const move=e=>{const s=sim.current,r=el.current?.getBoundingClientRect();if(!s||!r)return;s.gazeX=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/220))*20;s.gazeY=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/220))*14};window.addEventListener('pointermove',move,{passive:true});return()=>window.removeEventListener('pointermove',move)},[appearance.gazeAlways]);const expression=({idle:'idle',waiting:'listening',thinking:'thinking',working:'working',writing:'working',done:'happy',error:'surprised',stopped:'idle'})[state]||'idle';return <span ref={el} className="grokbot-dock-face"><GrokbotFigure petState={expression} data={EXPR_DATA} simHolder={sim}/></span>}
 export default function UIPet({running,messages}){
- const [settings,setSettings]=useState(read),[open,setOpen]=useState(false),[customize,setCustomize]=useState(false),[wide,setWide]=useState(()=>innerWidth>=1100);
+ const [settings,setSettings]=useState(read),[open,setOpen]=useState(false),[customize,setCustomize]=useState(false),[wide,setWide]=useState(()=>matchMedia('(min-width: 1100px) and (pointer: fine) and (hover: hover)').matches);
  const root=useRef(null),settingsDialog=useRef(null),settingsTrigger=useRef(null),timers=useRef(new Set());
  const {state,label,usage}=stateOf(running,messages),floating=settings.enabled&&settings.floating&&wide,appearance=useAppearance();
  const store=useMemo(()=>makeStore(snapshotOf(running,messages)),[]);
@@ -24,7 +24,7 @@ export default function UIPet({running,messages}){
  const ctx=useMemo(()=>({timeout(fn,ms){const id=window.setTimeout(()=>{timers.current.delete(id);fn()},ms);timers.current.add(id);return()=>{clearTimeout(id);timers.current.delete(id)}}}),[]);
  useEffect(()=>()=>{timers.current.forEach(id=>clearTimeout(id));timers.current.clear();store.dispose()},[store]);
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(settings))}catch{}},[settings]);
- useEffect(()=>{const m=matchMedia('(min-width: 1100px)'),change=e=>{setWide(e.matches);setOpen(false)};m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
+ useEffect(()=>{const m=matchMedia('(min-width: 1100px) and (pointer: fine) and (hover: hover)'),change=e=>{setWide(e.matches);setOpen(false)};m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
  useEffect(()=>{if(!open)return;const key=e=>{if(e.key==='Escape')setOpen(false)},outside=e=>{if(root.current&&!root.current.contains(e.target)&&!settingsDialog.current?.contains(e.target))setOpen(false)};window.addEventListener('keydown',key);window.addEventListener('pointerdown',outside);return()=>{window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside)}},[open]);
  useEffect(()=>{if(!customize)return;const d=settingsDialog.current;d.showModal();return()=>{if(d.open)d.close()}},[customize]);
  function closeSettings(){setCustomize(false);requestAnimationFrame(()=>settingsTrigger.current?.focus())}

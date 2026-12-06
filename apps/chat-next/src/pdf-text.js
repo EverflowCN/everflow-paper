@@ -1,6 +1,4 @@
-import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-GlobalWorkerOptions.workerSrc=workerUrl;
+import {getDocument} from './pdf-runtime.js';
 export async function readPDF(bytes,signal,{maxChars,maxPages}){
  if(signal?.aborted)throw new DOMException('Stopped','AbortError');
  const task=getDocument({data:bytes,isEvalSupported:false,enableXfa:false,disableFontFace:true,useWorkerFetch:false,stopAtErrors:true});
