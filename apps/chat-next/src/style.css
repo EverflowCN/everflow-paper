@@ -67,3 +67,5 @@
 .thread:has(.turn-rail) .messages{padding-inline:12px}
 @media(max-width:600px){.turn-rail{right:2px;width:21px}.turn-rail-mark{height:18px}.turn-rail-mark[aria-current=true]:before{width:17px}.thread:has(.turn-rail) .messages{padding-right:18px;padding-left:0}}
 @media(prefers-reduced-motion:reduce){.turn-rail-mark:before{transition:none}}
+
+.turn-rail-window{position:relative;width:100%}

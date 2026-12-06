@@ -96,6 +96,43 @@ try{
  }finally{await longRail.close()}
  console.log('Long turn rail: 88 restored turns, overflow, keyboard, preview bounds, conversation switching and zero model requests passed');
 
+ // More than 120 turns uses the fixed-pitch window, retaining logical jump targets.
+ const hugeRail=await browser.newPage({viewport:{width:1440,height:900}});
+ try{
+  await hugeRail.addInitScript(()=>{
+   const messages=Array.from({length:320},(_,i)=>[
+    {id:'hu-u-'+i,role:'user',content:[{type:'text',text:'长历史问题 '+(i+1)}]},
+    {id:'hu-a-'+i,role:'assistant',content:[{type:'text',text:'长历史回答 '+(i+1)+'\n\n'+Array.from({length:5},(_,j)=>'复习段落 '+j).join('\n\n')}]}
+   ]).flat();
+   localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([{id:'huge',title:'320轮历史测试',customTitle:true,messages}]));
+  });
+  let calls=0;await hugeRail.route('**/chat/completions',async route=>{calls++;await route.abort()});
+  await hugeRail.goto(origin+'/chat-next/');
+  await hugeRail.getByRole('button',{name:'320轮历史测试',exact:true}).click();
+  const rail=hugeRail.getByRole('navigation',{name:'当前对话轮次导航'}),scroll=rail.locator('.turn-rail-scroll');
+  await rail.locator('.turn-rail-window').waitFor();
+  assert((await rail.getByRole('button').count())<70);
+  assert.equal(await hugeRail.locator('[data-evera-turn]').count(),320);
+  const initial=rail.locator('button[tabindex="0"]');await initial.focus();await initial.press('Home');
+  const first=rail.getByRole('button',{name:/跳转到第 1 轮：/});
+  await first.waitFor();await first.press('Enter');
+  await hugeRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮：'));
+  await first.press('End');
+  const last=rail.getByRole('button',{name:/跳转到第 320 轮：/});await last.waitFor();
+  await hugeRail.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')?.includes('第 320 轮：'));
+  await last.press('Enter');
+  await hugeRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 320 轮：'));
+  await scroll.evaluate(el=>{el.scrollTop=1490});
+  const middle=rail.getByRole('button',{name:/跳转到第 150 轮：/});await middle.waitFor();
+  await middle.click();
+  await hugeRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 150 轮：'));
+  assert((await rail.getByRole('button').count())<70);
+  assert.equal(calls,0);
+  await hugeRail.screenshot({path:'test-results/turn-rail-virtual-320.png'});
+ }finally{await hugeRail.close()}
+ console.log('Virtual rail: 320 logical turns, bounded mounted marks, Home/End and middle jump passed');
+
+
 
 
  // A valid tiny one-page PDF, generated locally without a fixture dependency.
