@@ -3,25 +3,18 @@ import {Bot,Move,EyeOff} from 'lucide-react';
 import {PetView,GrokbotFigure,EXPR_DATA,PetSettingsPage,useAppearance} from './vendor/grokbot/pet.tsx';
 import license from './vendor/grokbot/LICENSE?raw';
 import notices from './vendor/grokbot/THIRD_PARTY_NOTICES.md?raw';
+import {requestState} from './request-state.js';
 const KEY='evera-ui-pet-v1';
 function read(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');return {enabled:v?.enabled!==false,floating:v?.floating===true}}catch{return {enabled:true,floating:false}}}
-function stateOf(running,messages){
- const last=messages.at(-1),parts=last?.role==='assistant'?last.content||[]:[];
- const usage=parts.find(p=>p.type==='data'&&p.name==='evera-request-usage')?.data;
- const steps=parts.find(p=>p.type==='data'&&p.name==='evera-agent-steps')?.data;
- if(running){if(Array.isArray(steps)&&steps.some(s=>s.status==='running'))return {state:'working',label:'工具执行中',usage};if(parts.some(p=>p.type==='text'&&p.text))return {state:'writing',label:'正在回复',usage};if(parts.some(p=>p.type==='reasoning'&&p.text))return {state:'thinking',label:'正在思考',usage};return {state:'waiting',label:'等待回复',usage}}
- if(last?.role==='assistant'&&last.status?.type==='incomplete')return {state:'error',label:last.status.reason==='error'?'请求失败':'生成已停止',usage};
- if(last?.role==='assistant'&&last.status?.type==='complete')return {state:'done',label:'本轮已完成',usage};
- return {state:'idle',label:'准备就绪',usage};
-}
+function stateOf(running,messages){return requestState(running,messages.at(-1))}
 
 function snapshotOf(running,messages){
  const {state,label,usage}=stateOf(running,messages),last=messages.at(-1),parts=last?.role==='assistant'?last.content||[]:[],steps=parts.find(p=>p.type==='data'&&p.name==='evera-agent-steps')?.data;
  const list=Array.isArray(steps)?steps:[],tool=list.find(s=>s.status==='running'),total=usage?.usage?.total;
- return {running,currentTool:tool?.name||null,step:list.length||null,turn:null,elapsedMs:Number.isFinite(usage?.elapsedMs)?usage.elapsedMs:0,turnCount:messages.filter(m=>m.role==='assistant'&&m.status?.type==='complete').length,hasSession:true,lastUsage:usage?{total:Number.isFinite(total)?total:null}:null,statusLabel:label,failed:state==='error'};
+ return {running,currentTool:tool?.name||null,step:list.length||null,turn:null,elapsedMs:Number.isFinite(usage?.elapsedMs)?usage.elapsedMs:0,turnCount:messages.filter(m=>m.role==='assistant'&&m.status?.type==='complete').length,hasSession:true,lastUsage:usage?{total:Number.isFinite(total)?total:null}:null,statusLabel:label,failed:state==='error'||state==='stopped'};
 }
 function makeStore(initial){let snap=initial;const listeners=new Set();return {getSnapshot:()=>snap,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},set(next){if(JSON.stringify(snap)===JSON.stringify(next))return;snap=next;listeners.forEach(fn=>fn())},dispose(){listeners.clear()}}}
-function OriginalFace({state}){const sim=useRef(null),el=useRef(null),appearance=useAppearance();useEffect(()=>{if(!appearance.gazeAlways)return;const move=e=>{const s=sim.current,r=el.current?.getBoundingClientRect();if(!s||!r)return;s.gazeX=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/220))*20;s.gazeY=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/220))*14};window.addEventListener('pointermove',move,{passive:true});return()=>window.removeEventListener('pointermove',move)},[appearance.gazeAlways]);const expression=({idle:'idle',waiting:'listening',thinking:'thinking',working:'working',writing:'working',done:'happy',error:'surprised'})[state]||'idle';return <span ref={el} className="grokbot-dock-face"><GrokbotFigure petState={expression} data={EXPR_DATA} simHolder={sim}/></span>}
+function OriginalFace({state}){const sim=useRef(null),el=useRef(null),appearance=useAppearance();useEffect(()=>{if(!appearance.gazeAlways)return;const move=e=>{const s=sim.current,r=el.current?.getBoundingClientRect();if(!s||!r)return;s.gazeX=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/220))*20;s.gazeY=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/220))*14};window.addEventListener('pointermove',move,{passive:true});return()=>window.removeEventListener('pointermove',move)},[appearance.gazeAlways]);const expression=({idle:'idle',waiting:'listening',thinking:'thinking',working:'working',writing:'working',done:'happy',error:'surprised',stopped:'idle'})[state]||'idle';return <span ref={el} className="grokbot-dock-face"><GrokbotFigure petState={expression} data={EXPR_DATA} simHolder={sim}/></span>}
 export default function UIPet({running,messages}){
  const [settings,setSettings]=useState(read),[open,setOpen]=useState(false),[customize,setCustomize]=useState(false),[wide,setWide]=useState(()=>innerWidth>=1100);
  const root=useRef(null),settingsDialog=useRef(null),settingsTrigger=useRef(null),timers=useRef(new Set());
