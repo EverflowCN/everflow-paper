@@ -26,6 +26,33 @@ jobs:
           npm --version
           cat /etc/os-release
           npm ls --depth=0
+      - name: Inspect npm dependency security
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > audit-full.json || true
+          npm audit --omit=dev --json > audit-runtime.json || true
+          node - <<'NODE'
+          const fs = require('fs');
+          for (const file of ['audit-full.json','audit-runtime.json']) {
+            const report = JSON.parse(fs.readFileSync(file,'utf8'));
+            if (report.error || !report.metadata) throw Error('npm audit unavailable: '+file);
+            console.log(file, JSON.stringify(report.metadata.vulnerabilities));
+            for (const [name, info] of Object.entries(report.vulnerabilities || {})) {
+              console.log(JSON.stringify({name,severity:info.severity,range:info.range,via:info.via,fixAvailable:info.fixAvailable}));
+            }
+          }
+          NODE
+      - name: Upload security audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-next-security-audit
+          path: |
+            apps/chat-next/audit-full.json
+            apps/chat-next/audit-runtime.json
+            apps/chat-next/package-lock.json
+      - name: Reject high or critical runtime vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run build
       - run: test -s dist/index.html
       - run: npm install --no-save --package-lock=false playwright@1.56.1
