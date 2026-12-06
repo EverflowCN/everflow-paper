@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';
 import {extractArtifacts,artifactFilename} from './src/artifacts.js';
 import {thinkingParams,supportsThinking} from './src/thinking.js';
-import {buildContext,quotedDraft,contextBudget} from './src/context-window.js';
+import {buildContext,quotedDraft,contextBudget,omittedExcerpt,noteText} from './src/context-window.js';
 import {sessionMatches,referenceDraft} from './src/session-reference.js';
 import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
@@ -30,6 +30,10 @@ try{
   await budgetPage.goto(origin+'/chat-next/');const presets=budgetPage.getByRole('group',{name:'历史文本范围'});await presets.getByRole('button',{name:'精简',exact:true}).click();
   assert.equal(await presets.getByRole('button',{name:'精简',exact:true}).getAttribute('aria-pressed'),'true');await budgetPage.getByLabel('文本上下文预算').getByText(/24,000/).waitFor();
   await presets.getByRole('button',{name:'扩展',exact:true}).click();await budgetPage.getByLabel('文本上下文预算').getByText(/96,000/).waitFor();
+  await budgetPage.getByRole('button',{name:'会话摘要 · 未启用',exact:true}).click();await budgetPage.getByRole('textbox',{name:'摘要内容'}).fill('复习特征值与相似对角化');
+  await budgetPage.getByRole('button',{name:'确认使用',exact:true}).click();await budgetPage.getByRole('button',{name:'会话摘要 · 已启用',exact:true}).waitFor();
+  const calls=[];await budgetPage.route('**/v1/chat/completions',async r=>{calls.push(r.request().postDataJSON());await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'摘要验证成功'}}]})})});
+  await budgetPage.getByRole('textbox',{name:'输入问题'}).fill('继续');await budgetPage.getByRole('button',{name:'发送',exact:true}).click();await budgetPage.getByText('摘要验证成功',{exact:true}).waitFor();assert.equal(calls.length,1);assert(calls[0].messages.at(-1).content.includes('复习特征值与相似对角化'));
  }finally{await budgetPage.close()}
 
 
@@ -115,6 +119,10 @@ try{
  const longCtx=[ctxMessage('user','问'.repeat(25000)),ctxMessage('assistant','答'.repeat(25000)),ctxMessage('assistant','补'.repeat(25000))];
  for(const budget of [1,250,24000,48000,96000]){const c=buildContext(longCtx,{budget});assert(c.stats.chars<=budget);assert.equal(c.stats.chars,c.outgoing.reduce((n,m)=>n+m.content.length,0));assert.equal(c.selected[0].role,'user')}
  const latest=buildContext([...longCtx,ctxMessage('user','新问题')],{budget:24000});assert.equal(latest.outgoing.at(-1).content,'新问题');assert.equal(latest.stats.omitted,3);
+ const noteCtx=buildContext([...longCtx,ctxMessage('user','新问题')],{budget:24000,note:'线代复习目标'});
+ assert(noteCtx.stats.chars<=24000);assert(noteCtx.outgoing.at(-1).content.includes('线代复习目标'));assert(noteCtx.stats.noteChars>0);
+ const old=[{role:'user',content:[{type:'text',text:'旧问题'},{type:'reasoning',text:'SECRET_REASON'}]},ctxMessage('assistant','旧答案'),ctxMessage('user','[文档资料：秘密]')];
+ const excerpt=omittedExcerpt(old,[]);assert(excerpt.includes('旧问题'));assert(!excerpt.includes('SECRET_REASON'));assert(!excerpt.includes('秘密'));assert.equal(omittedExcerpt(old,old),'');
  assert.equal(contextBudget('compact'),24000);assert.equal(contextBudget('extended'),96000);assert.equal(contextBudget('invalid'),48000);
  assert(quotedDraft('一个公式','assistant').includes('一个公式'));
  const quotePage=await browser.newPage({viewport:{width:1280,height:900}});

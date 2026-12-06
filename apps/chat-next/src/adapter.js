@@ -72,7 +72,7 @@ function imageParts(m){
  return [...new Set(parts.filter(p=>p.type==='image'&&safeImage(p.image)).map(p=>p.image))];
 }
 export function makeAdapter(getConfig){return {async *run({messages,abortSignal}){
- const {profile:p,mode:requestedMode,scope:requestedScope,effort,historyPreset}=getConfig();const user=messages.filter(m=>m.role==='user').at(-1);const query=user?.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';const previousQuery=messages.filter(m=>m.role==='user').at(-2)?.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';const {mode,scope,query:resolvedQuery}=resolveStudyRequest({mode:requestedMode,scope:requestedScope,query,previousQuery,hasImage:imageParts(user||{}).length>0});let source='';
+ const {profile:p,mode:requestedMode,scope:requestedScope,effort,historyPreset,contextNote}=getConfig();const user=messages.filter(m=>m.role==='user').at(-1);const query=user?.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';const previousQuery=messages.filter(m=>m.role==='user').at(-2)?.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';const {mode,scope,query:resolvedQuery}=resolveStudyRequest({mode:requestedMode,scope:requestedScope,query,previousQuery,hasImage:imageParts(user||{}).length>0});let source='';
  if(mode!=='chat'&&imageParts(user||{}).length)throw Error('图片识题请切换到问 AI 模式，并选择支持视觉的模型。');
  if(scope==='targeted'&&mode==='search'){
   const result=await targetedPractice(abortSignal);
@@ -94,7 +94,7 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
  }
  const requestUrl=validateProfile(p||{},true);
  if(query.length>24000)throw Error('本次输入超过 24000 字符，请缩减文字后发送。');
- const {selected,outgoing,stats:context}=buildContext(messages,{budget:contextBudget(historyPreset)});
+ const {selected,outgoing,stats:context}=buildContext(messages,{budget:contextBudget(historyPreset),note:mode==='chat'?contextNote:''});
  let remaining=8*1024*1024,remainingCount=4;
  for(let i=selected.length-1;i>=0;i--){
   if(selected[i].role!=='user')continue;

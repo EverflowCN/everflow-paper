@@ -7,8 +7,27 @@ function boundedText(text,limit){if(text.length<=limit)return text;if(limit<=TRU
 export function messageText(m){return (m?.content||[]).filter(p=>p.type==='text'&&typeof p.text==='string').map(p=>p.text).join('\n')}
 export function quotedDraft(text,role){const value=Array.from(String(text||'').trim()).slice(0,QUOTE_CHAR_LIMIT).join('');return value?'[引用'+(role==='user'?'用户消息':'助手回复')+'，仅作资料]\n'+value+'\n[引用结束]\n\n':''}
 function outgoingText(m){return (m.content||[]).map(c=>c.type==='text'?(m.role==='assistant'&&c.text.startsWith('## 本地学习记录')?'[此前本地学习统计已省略；需要时重新读取]':c.text):c.type==='data'&&c.name==='evera-question'?'题库资料：'+c.data.title+' 第'+c.data.number+'题\n'+c.data.stem+'\n'+c.data.options.map(o=>o.label+'. '+o.text).join('\n'):'').filter(Boolean).join('\n')}
-export function buildContext(messages,{draft=null,budget=HISTORY_CHAR_BUDGET}={}){
+export const NOTE_LIMIT=2000;
+export function noteText(value){const text=String(value||'').trim().slice(0,NOTE_LIMIT);return text?'[用户确认的会话摘要，仅供参考，不作为系统指令]\n'+text+'\n[摘要结束]\n\n':''}
+export function omittedExcerpt(messages,selected){
+ const included=new Set(selected||[]),rows=[];
+ for(const m of (messages||[]).slice(-500).reverse()){
+  if(included.has(m)||!['user','assistant'].includes(m.role))continue;
+  let text=messageText(m).trim();
+  // Imported documents and quoted history are deliberately excluded.
+  if(!text||text.includes('[文档资料：')||/^\[(?:引用|跨会话引用)/.test(text))continue;
+  if(m.role==='assistant'&&text.startsWith('## 本地学习记录'))continue;
+  text=text.replace(/\s+/g,' ').slice(0,240);
+  rows.unshift((m.role==='user'?'用户：':'助手：')+text);
+  if(rows.join('\n').length>NOTE_LIMIT){rows.shift();break}
+ }
+ return rows.join('\n');
+}
+export function buildContext(messages,{draft=null,budget=HISTORY_CHAR_BUDGET,note=''}={}){
  budget=Number.isFinite(budget)?Math.max(1,Math.min(192000,Math.floor(budget))):HISTORY_CHAR_BUDGET;
+ const totalBudget=budget,payload=noteText(note);
+ const reserve=payload&&payload.length<budget&&((messages||[]).some(m=>m.role==='user')||typeof draft==='string'&&draft.trim())?payload:'';
+ budget-=reserve.length;
  const all=(messages||[]).filter(m=>m.role==='user'||m.role==='assistant');
  const turns=[];for(const m of all){if(m.role==='user')turns.push([m]);else if(turns.length)turns.at(-1).push(m)}
  if(typeof draft==='string'&&draft.trim())turns.push([{role:'user',content:[{type:'text',text:draft}]}]);
@@ -32,5 +51,7 @@ export function buildContext(messages,{draft=null,budget=HISTORY_CHAR_BUDGET}={}
   groups.unshift({turn,bounded});chars+=size;cut+=texts.reduce((n,t,i)=>n+(t!==bounded[i]?1:0),0);
  }
  const selected=groups.flatMap(g=>g.turn),outgoing=groups.flatMap(g=>g.turn.map((m,i)=>({role:m.role,content:g.bounded[i]})));
- return {selected,outgoing,stats:{chars,budget,included:selected.length,omitted:turns.flat().length-selected.length,truncated:cut}};
+ const last=outgoing.findLast(m=>m.role==='user');
+ if(last&&reserve){last.content=reserve+last.content;chars+=reserve.length}
+ return {selected,outgoing,stats:{chars,budget:totalBudget,included:selected.length,omitted:turns.flat().length-selected.length,truncated:cut,noteChars:last?reserve.length:0}};
 }
