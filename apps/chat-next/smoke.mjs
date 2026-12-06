@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {extractArtifacts,artifactFilename} from './src/artifacts.js';
 import {thinkingParams,supportsThinking} from './src/thinking.js';
 import {buildContext,quotedDraft} from './src/context-window.js';
 import {sessionMatches,referenceDraft} from './src/session-reference.js';
@@ -22,6 +23,22 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ const fences='\x60\x60\x60';
+ const artifactFixture=[{id:'a1',role:'assistant',content:[{type:'text',text:fences+'html\n<h1>Artifact preview</h1>\n'+fences+'\n'+fences+'evera-ui\n{}\n'+fences+'\n'+fences+'python\nprint(1)'}]},{id:'u1',role:'user',content:[{type:'text',text:fences+'js\nprivate input\n'+fences}]}];
+ const extracted=extractArtifacts(artifactFixture);assert.equal(extracted.length,1);assert.equal(extracted[0].code,'<h1>Artifact preview</h1>');assert(artifactFilename(extracted[0]).endsWith('.html'));
+ const artifactPage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await artifactPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'成果测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await artifactPage.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:fences+'html\n<h1>Artifact preview</h1>\n<script>window.ARTIFACT_EXECUTED=true</script>\n'+fences}}]})}));
+  await artifactPage.goto(origin+'/chat-next/');await artifactPage.getByRole('textbox',{name:'输入问题'}).fill('生成代码');await artifactPage.getByRole('button',{name:'发送',exact:true}).click();
+  await artifactPage.getByRole('button',{name:'成果工作台',exact:true}).click();await artifactPage.locator('.artifacts-source pre').waitFor();assert((await artifactPage.locator('.artifacts-source pre').textContent()).includes('Artifact preview'));
+  assert.equal(await artifactPage.evaluate(()=>window.ARTIFACT_EXECUTED),undefined);
+  const [download]=await Promise.all([artifactPage.waitForEvent('download'),artifactPage.getByRole('button',{name:'下载源码'}).click()]);assert(download.suggestedFilename().endsWith('.html'));
+  await artifactPage.getByRole('button',{name:'关闭成果工作台'}).click();assert.equal(await artifactPage.locator('.artifacts-pane').count(),0);
+ }finally{await artifactPage.close()}
+ console.log('Artifacts: complete assistant code fences, inert preview and download passed');
+
 
  const supported={base:'https://api.deepseek.com/v1',model:'deepseek-v4-pro'};
  assert(supportsThinking(supported));assert.deepEqual(thinkingParams(supported,'default'),{});
