@@ -1,5 +1,5 @@
 import {safeImage} from './adapter.js';
-function parts(content){return (content||[]).filter(p=>p.type==='text'||p.type==='reasoning'||(p.type==='image'&&safeImage(p.image))||(p.type==='data'&&['evera-question','evera-request-usage'].includes(p.name))).map(p=>p.type==='data'?{type:'data',name:p.name,data:p.data}:p.type==='image'?{type:'image',image:p.image,filename:p.filename}:{type:p.type,text:p.text})}
+function parts(content){return (content||[]).filter(p=>p.type==='text'||p.type==='reasoning'||(p.type==='image'&&safeImage(p.image))||(p.type==='data'&&['evera-question','evera-request-usage','evera-source','evera-agent-steps'].includes(p.name))).map(p=>p.type==='data'?{type:'data',name:p.name,data:p.data}:p.type==='image'?{type:'image',image:p.image,filename:p.filename}:{type:p.type,text:p.text})}
 export function snapshotMessage(m){
  const base={id:m.id,role:m.role,content:parts(m.content)};
  if(m.role==='user')base.attachments=(m.attachments||[]).map(a=>({id:a.id,type:a.type,name:a.name,contentType:a.contentType,status:{type:'complete'},content:parts(a.content).filter(p=>p.type==='image')})).filter(a=>a.content.length);

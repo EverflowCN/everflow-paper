@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {runAgent,runTool,sumRoundUsage} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
 import {readUsage,mergeUsage} from './src/request-usage.js';
 import {studySummary} from './src/study-dashboard.js';
@@ -18,6 +19,43 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ // Agent tools: fragmented SSE call, bounded round loop, usage aggregation and no private tools.
+ const agentSignal=new AbortController().signal;
+ const emptyLookup=async()=>({rows:[],failures:0});
+ assert.equal((await runTool('read_file','{}',{lookup:emptyLookup,signal:agentSignal})).ok,false);
+ assert.equal((await runTool('ipv4_subnet','{"ip":"192.168.1.37","prefix":24,"extra":1}',{lookup:emptyLookup,signal:agentSignal})).ok,false);
+ assert.equal((await runTool('ipv4_subnet','{"ip":"192.168.1.37","prefix":24}',{lookup:emptyLookup,signal:agentSignal})).value.network,'192.168.1.0');
+ assert.equal(sumRoundUsage([{total:10},null]).total,null);
+ let agentCalls=0;const received=[];
+ const agentRequest=async(messages,tools)=>{
+  received.push({messages:structuredClone(messages),tools});agentCalls++;
+  const chunks=agentCalls===1?[
+   {choices:[{delta:{tool_calls:[{index:0,id:'call_1',type:'function',function:{name:'ipv4_',arguments:'{"ip":"192.168.'}}]}}]},
+   {choices:[{delta:{tool_calls:[{index:0,function:{name:'subnet',arguments:'1.37","prefix":24}'}}]},finish_reason:'tool_calls'}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}}
+  ]:[{choices:[{delta:{content:'网络地址是 192.168.1.0'},finish_reason:'stop'}],usage:{prompt_tokens:20,completion_tokens:5,total_tokens:25}}];
+  return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ };
+ let finalAgent;for await(const state of runAgent({request:agentRequest,messages:[{role:'user',content:'计算子网'}],signal:agentSignal,kind:'custom',lookup:emptyLookup}))finalAgent=state;
+ assert.equal(agentCalls,2);assert.equal(finalAgent.usage.total,40);assert.equal(finalAgent.events[0].status,'complete');assert.equal(finalAgent.answer,'网络地址是 192.168.1.0');assert.equal(received[1].messages.at(-1).role,'tool');assert.equal(JSON.parse(received[1].messages.at(-1).content).value.network,'192.168.1.0');
+ const agentPage=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  await agentPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'工具测试',base:origin+'/v1',model:'mock-model',key:'',remember:false,agentTools:true}]})),{origin});
+  let requests=0;
+  await agentPage.route('**/v1/chat/completions',async route=>{
+   const body=route.request().postDataJSON();requests++;assert.equal(body.tools.length,3);
+   const msg=requests===1?{content:null,tool_calls:[{id:'call_browser',type:'function',function:{name:'cache_mapping',arguments:'{"address":1024,"blockBytes":16,"sets":64}'}}]}:{content:'计算完成：Tag 为 1'};
+   if(requests===2){assert.equal(body.messages.at(-1).role,'tool');assert.equal(JSON.parse(body.messages.at(-1).content).value.tag,1)}
+   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:msg,finish_reason:requests===1?'tool_calls':'stop'}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}})});
+  });
+  await agentPage.goto(origin+'/chat-next/');await agentPage.getByRole('textbox',{name:'输入问题'}).fill('计算 Cache 地址');await agentPage.getByRole('button',{name:'发送',exact:true}).click();
+  await agentPage.getByText('计算完成：Tag 为 1',{exact:true}).waitFor();
+  await agentPage.getByLabel('工具调用记录').getByText('工具调用 · 1 次').waitFor();assert.equal(requests,2);
+  await agentPage.getByRole('button',{name:'本次用量',exact:true}).click();await agentPage.locator('.usage-panel').getByText('30',{exact:true}).waitFor();
+  await agentPage.screenshot({path:'test-results/agent-tools-390.png',fullPage:true});
+ }finally{await agentPage.close()}
+ console.log('Agent tools: validated calls, streamed arguments, multi-request usage and browser tool trace passed');
+
  assert.equal(polynomial([0,0,1],2),4);assert.equal(derivative([0,0,1],2),4);
  assert.equal(subnet('192.168.1.37',24).network,'192.168.1.0');assert.equal(subnet('192.168.1.37',24).broadcast,'192.168.1.255');
  assert.deepEqual(cacheMapping(1024,16,64),{offset:0,set:0,tag:1,offsetBits:4,indexBits:6});
