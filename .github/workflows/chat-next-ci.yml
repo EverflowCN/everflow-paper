@@ -21,6 +21,12 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: Check source syntax before security and build jobs
+        run: |
+          node --check src/adapter.js
+          node --check src/bank.js
+          node --check smoke.mjs
+          node --input-type=module -e "import {transform} from 'esbuild'; import {readFileSync} from 'node:fs'; await transform(readFileSync('src/main.jsx','utf8'),{loader:'jsx',format:'esm'}); console.log('JSX syntax verified')"
       - name: Record dependency and runner versions
         run: |
           node --version

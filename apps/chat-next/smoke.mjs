@@ -57,5 +57,30 @@ try{
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'test-results/mock-api.png',fullPage:true});
  console.log('Mock streaming, reasoning, KaTeX and local persistence passed');
+ await page.route('**/v1/models',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{id:'mock-model'},{id:'mock-alternative'}]})}));
+ await page.getByRole('button',{name:'设置',exact:true}).click();
+ await page.getByRole('button',{name:'获取模型列表',exact:true}).click();
+ await page.getByRole('button',{name:'mock-alternative',exact:true}).waitFor();
+ await page.getByRole('textbox',{name:'筛选可用模型'}).fill('alternative');
+ await page.getByRole('button',{name:'mock-alternative',exact:true}).click();
+ assert.equal(await page.getByLabel('模型 ID',{exact:true}).inputValue(),'mock-alternative');
+ await page.unroute('**/v1/chat/completions');
+ await page.route('**/v1/chat/completions',async route=>{const body=route.request().postDataJSON();assert.equal(body.model,'mock-alternative');assert.equal(body.stream,false);await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{role:'assistant',content:'OK'}}]})})});
+ await page.getByRole('button',{name:'测试连接',exact:true}).click();
+ await page.getByText(/连接成功 · \d+ ms/).waitFor();
+ await page.getByRole('button',{name:'保存并使用',exact:true}).click();
+ await page.getByRole('button',{name:'管理对话 解释二重积分',exact:true}).click();
+ await page.getByRole('textbox',{name:'对话名称'}).fill('积分复习');
+ await page.getByRole('button',{name:'保存名称'}).click();
+ await page.getByRole('button',{name:'管理对话 积分复习',exact:true}).click();
+ await page.getByRole('button',{name:'置顶对话',exact:true}).click();
+ await page.getByText('置顶',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'管理对话 积分复习',exact:true}).click();
+ await page.getByRole('button',{name:'归档对话',exact:true}).click();
+ await page.getByRole('button',{name:'归档',exact:true}).click();
+ await page.getByRole('button',{name:'积分复习',exact:true}).waitFor();
+ assert.equal(await page.locator('select').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('Model discovery, connection check and history rename/pin/archive passed');
  }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
 }finally{await browser?.close();server.close()}
