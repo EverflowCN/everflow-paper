@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {readUsage,mergeUsage} from './src/request-usage.js';
 import {studySummary} from './src/study-dashboard.js';
 import {endpoint,normalizeApiKey} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
@@ -16,6 +17,12 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ assert.equal(readUsage(null,'custom'),null);
+ assert.equal(readUsage({prompt_tokens:0,completion_tokens:12},'custom').total,12);
+ assert.equal(readUsage({prompt_tokens:3,completion_tokens:2,cost:0.01},'custom').cost,null);
+ assert.equal(readUsage({total_tokens:10,cost:0.001},'openrouter').cost,0.001);
+ assert.equal(mergeUsage(readUsage({total_tokens:10},'custom'),null).total,10);
+
  assert.equal(resolveStudyRequest({mode:'auto',query:'你查一下',previousQuery:'我的408错题'}).mode,'review');
  assert.equal(resolveStudyRequest({mode:'auto',query:'分析我的错题'}).mode,'review-ai');
  assert.equal(resolveStudyRequest({mode:'auto',query:'你好',previousQuery:'我的408错题'}).mode,'chat');
@@ -288,16 +295,23 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  let calls=0;
  await page.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'测试服务',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
- await page.route('**/v1/chat/completions',async route=>{calls++;const body=route.request().postDataJSON();assert.equal(body.model,'mock-model');assert.equal(body.stream,true);assert.equal(body.messages.at(-1).content,'解释二重积分');await route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{reasoning_content:'模拟推导'}}]})+'\n\n'+'data: '+JSON.stringify({choices:[{delta:{content:'模拟回答：$x^2$'}}]})+'\n\n'+'data: [DONE]\n\n'})});
+ await page.route('**/v1/chat/completions',async route=>{calls++;const body=route.request().postDataJSON();assert.equal(body.model,'mock-model');assert.equal(body.stream,true);assert.equal(body.messages.at(-1).content,'解释二重积分');await route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{reasoning_content:'模拟推导'}}]})+'\n\n'+'data: '+JSON.stringify({choices:[{delta:{content:'模拟回答：$x^2$'}}]})+'\n\n'+'data: '+JSON.stringify({choices:[],usage:{prompt_tokens:120,completion_tokens:80,total_tokens:200,completion_tokens_details:{reasoning_tokens:30},prompt_tokens_details:{cached_tokens:40}}})+'\n\n'+'data: [DONE]\n\n'})});
  try{
  await page.goto(origin+'/chat-next/');await page.getByRole('textbox',{name:'输入问题'}).fill('解释二重积分');await page.getByRole('button',{name:'发送',exact:true}).click();
  await page.getByText('模拟回答：',{exact:false}).first().waitFor({timeout:20000});
- await page.getByText('深度思考',{exact:true}).click();await page.getByText('模拟推导',{exact:true}).waitFor();
+ const think=page.getByRole('button',{name:'深度思考',exact:true});await think.waitFor();assert.equal(await think.getAttribute('aria-expanded'),'false');
+ await think.click();await page.getByText('模拟推导',{exact:true}).waitFor();
+ const usage=page.getByRole('button',{name:'本次用量',exact:true});await usage.waitFor();await usage.click();
+ await page.getByText('200 Tokens',{exact:true}).waitFor();
+ const panel=page.locator('.usage-panel');await panel.getByText('120',{exact:true}).waitFor();await panel.getByText('80',{exact:true}).waitFor();await panel.getByText('30',{exact:true}).waitFor();await panel.getByText('40',{exact:true}).waitFor();
+ await panel.getByText('实际扣款未返回，请以服务商账单为准。',{exact:true}).waitFor();
  await page.locator('.katex').first().waitFor();assert.equal(calls,1);
- await page.waitForFunction(async()=>await new Promise(resolve=>{const open=indexedDB.open('evera-chat-next-history-v1',1);open.onerror=()=>resolve(false);open.onsuccess=()=>{const db=open.result;const get=db.transaction('state').objectStore('state').get('threads');get.onsuccess=()=>{resolve((get.result||[]).some(t=>t.messages.some(m=>m.role==='assistant')));db.close()};get.onerror=()=>{resolve(false);db.close()}}}));
+ await page.waitForFunction(async()=>await new Promise(resolve=>{const open=indexedDB.open('evera-chat-next-history-v1',1);open.onerror=()=>resolve(false);open.onsuccess=()=>{const db=open.result;const get=db.transaction('state').objectStore('state').get('threads');get.onsuccess=()=>{resolve((get.result||[]).some(t=>t.messages.some(m=>m.role==='assistant'&&m.content.some(p=>p.type==='data'&&p.name==='evera-request-usage'&&p.data.usage?.total===200))));db.close()};get.onerror=()=>{resolve(false);db.close()}}}));
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'test-results/mock-api.png',fullPage:true});
- console.log('Mock streaming, reasoning, KaTeX and local persistence passed');
+ await page.reload();await page.getByRole('button',{name:'解释二重积分',exact:true}).click();await page.getByRole('button',{name:'本次用量',exact:true}).waitFor();await page.getByText('200 Tokens',{exact:true}).waitFor();
+ assert.equal(calls,1);
+ console.log('Mock streaming, reasoning, KaTeX and local usage persistence passed');
  await page.route('**/v1/models',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{id:'mock-model'},{id:'mock-alternative'}]})}));
  await page.getByRole('button',{name:'设置',exact:true}).click();
  await page.getByRole('button',{name:'获取模型列表',exact:true}).click();
