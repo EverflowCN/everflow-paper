@@ -11,7 +11,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 const roots={dist:resolve('dist'),site:resolve('../../site')};
-const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.woff':'font/woff'};
+const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.woff':'font/woff'};
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;const next=path.startsWith('/chat-next/');const root=next?roots.dist:roots.site;const file=resolve(root,'.'+(next?path.slice('/chat-next'.length):path)+(path.endsWith('/')?'index.html':''));if(!file.startsWith(root+'/'))throw Error('invalid path');const body=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});res.end(body)}catch{res.writeHead(404);res.end('not found')}});
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const origin='http://127.0.0.1:'+server.address().port;
@@ -19,6 +19,35 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ // A valid tiny one-page PDF, generated locally without a fixture dependency.
+ const makeTextPDF=()=>{
+  const stream='BT /F1 12 Tf 40 100 Td (LOCAL PDF CONTENT) Tj ET';
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'];
+  let data='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(data.length);data+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});const xref=data.length;
+  data+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+  return Buffer.from(data,'ascii');
+ };
+ const documentPage=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  await documentPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'文档测试',base:origin+'/v1',model:'mock-model',key:'',remember:false,agentTools:true}]})),{origin});
+  let requests=0;
+  await documentPage.route('**/v1/chat/completions',async route=>{requests++;const body=route.request().postDataJSON();assert(!body.tools);assert(body.messages.at(-1).content.includes('KEEP_THIS'));assert(!body.messages.at(-1).content.includes('REMOVE_THIS'));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'文档分析完成'}}]})})});
+  await documentPage.goto(origin+'/chat-next/');
+  const picker=documentPage.getByLabel('选择文档文件'),dialog=documentPage.getByRole('dialog',{name:'文档文字预览'});
+  await picker.setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('KEEP_THIS\nREMOVE_THIS')});
+  const preview=dialog.getByRole('textbox',{name:'待发送的文档文字'});
+  await preview.waitFor();assert.equal(await preview.inputValue(),'KEEP_THIS\nREMOVE_THIS');assert.equal(requests,0);
+  await preview.fill('KEEP_THIS');await dialog.getByRole('button',{name:'插入到输入框'}).click();
+  assert.equal(requests,0);assert((await documentPage.getByRole('textbox',{name:'输入问题'}).inputValue()).includes('KEEP_THIS'));
+  await documentPage.getByRole('button',{name:'发送',exact:true}).click();await documentPage.getByText('文档分析完成',{exact:true}).waitFor();assert.equal(requests,1);
+  await picker.setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:makeTextPDF()});
+  await preview.waitFor({timeout:30000});assert((await preview.inputValue()).includes('LOCAL PDF CONTENT'));assert((await preview.inputValue()).includes('第 1 页'));assert.equal(requests,1);
+  await documentPage.screenshot({path:'test-results/document-preview-390.png',fullPage:true});
+  await dialog.getByRole('button',{name:'取消',exact:true}).click();assert.equal(requests,1);
+ }finally{await documentPage.close()}
+ console.log('Document preview: local text/PDF extraction, edit, explicit send, no auto tools passed');
+
 
  // Agent tools: fragmented SSE call, bounded round loop, usage aggregation and no private tools.
  const agentSignal=new AbortController().signal;
