@@ -14,7 +14,7 @@ export default function SelectionQuote({viewportRef,onQuote,disabled}){
    const el=n=>n?.nodeType===1?n:n?.parentElement;
    const start=el(s.anchorNode)?.closest('.message.assistant .markdown'),end=el(s.focusNode)?.closest('.message.assistant .markdown');
    if(!start||start!==end||!viewport.contains(start)){setSelection(null);return}
-   const range=s.getRangeAt(0),rect=range.getBoundingClientRect(),v=viewport.getBoundingClientRect(),text=s.toString().trim();
+   const range=s.getRangeAt(0),rect=range.getBoundingClientRect(),v=viewport.getBoundingClientRect();const fragment=range.cloneContents();for(const node of fragment.querySelectorAll('.katex')){const annotation=node.querySelector('annotation[encoding="application/x-tex"]');if(annotation)node.replaceWith(document.createTextNode('$'+annotation.textContent+'$'))}const text=(fragment.textContent||s.toString()).trim();
    if(!text||rect.bottom<v.top||rect.top>v.bottom){setSelection(null);return}
    setSelection({text,left:Math.min(innerWidth-75,Math.max(75,rect.left+rect.width/2)),top:Math.max(v.top+5,rect.top-40)});
   };

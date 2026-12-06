@@ -66,7 +66,7 @@ try{
   await refPage.goto(origin+'/chat-next/');const input=refPage.getByRole('textbox',{name:'输入问题'});await input.fill('继续解释');
   await refPage.getByRole('button',{name:'引用历史会话',exact:true}).click();await refPage.getByRole('textbox',{name:'搜索历史会话内容'}).fill('对角化');
   await refPage.locator('.session-reference-results button').click();assert.equal(calls.length,0);
-  await refPage.getByRole('button',{name:'插入引用'}).click();assert((await input.inputValue()).includes('矩阵对角化'));assert((await input.inputValue()).endsWith('继续解释'));assert(!(await input.inputValue()).includes('PRIVATE_REASONING'));assert.equal(calls.length,0);
+  await refPage.getByRole('button',{name:'插入引用'}).click();assert.equal(await input.inputValue(),'继续解释');assert((await refPage.getByLabel('待发送引用').textContent()).includes('矩阵对角化'));assert(!(await refPage.getByLabel('待发送引用').textContent()).includes('PRIVATE_REASONING'));assert.equal(calls.length,0);
   await refPage.getByRole('button',{name:'发送',exact:true}).click();await refPage.getByText('引用验证成功',{exact:true}).waitFor();assert.equal(calls.length,1);assert(calls[0].messages.at(-1).content.includes('跨会话引用'));
  }finally{await refPage.close()}
  console.log('Cross-session reference: local search, explicit preview, no hidden reasoning or pre-send requests passed');
@@ -84,9 +84,9 @@ try{
   await quotePage.getByText('第一步：计算特征值。',{exact:true}).waitFor();
   await quotePage.getByRole('button',{name:'发送',exact:true}).waitFor();
   await input.fill('详细解释');await quotePage.locator('.message.assistant').getByRole('button',{name:'引用消息',exact:true}).click();
-  assert((await input.inputValue()).includes('第二步：求特征向量。'));assert((await input.inputValue()).endsWith('详细解释'));assert.equal(bodies.length,1);
+  assert.equal(await input.inputValue(),'详细解释');assert((await quotePage.getByLabel('待发送引用').textContent()).includes('第二步：求特征向量。'));assert.equal(bodies.length,1);
   await input.fill('');await quotePage.evaluate(()=>{const p=Array.from(document.querySelectorAll('.message.assistant .markdown p')).find(n=>n.textContent==='第一步：计算特征值。');const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r)});
-  await quotePage.getByRole('button',{name:'追问选中文字'}).click();assert((await input.inputValue()).includes('第一步：计算特征值。'));assert(!(await input.inputValue()).includes('第二步'));
+  await quotePage.getByRole('button',{name:'追问选中文字'}).click();assert.equal(await input.inputValue(),'');assert((await quotePage.getByLabel('待发送引用').textContent()).includes('第一步：计算特征值。'));assert(!(await quotePage.getByLabel('待发送引用').textContent()).includes('第二步'));
   assert.equal(bodies.length,1);await quotePage.getByRole('button',{name:'发送',exact:true}).click();
   await quotePage.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
   await quotePage.getByRole('button',{name:'发送',exact:true}).waitFor();
