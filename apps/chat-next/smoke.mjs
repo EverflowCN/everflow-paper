@@ -63,6 +63,8 @@ try{
  assert.equal(parseWidget(JSON.stringify(ganttSpec)).tasks.length,2);assert.equal(parseWidget(JSON.stringify(graphSpec)).edges.length,3);
  assert.equal(parseWidget(JSON.stringify({...ganttSpec,tasks:[{label:'无效',start:365,duration:2}]})),null);
  assert.equal(parseWidget(JSON.stringify({...graphSpec,edges:[{from:'start',to:'missing'}]})),null);
+ const mindmapSpec={version:1,type:'mindmap',title:'计算机网络知识图',nodes:[{id:'root',label:'计算机网络',layer:0},{id:'a',label:'传输层',layer:1},{id:'b',label:'网络层',layer:1},{id:'c',label:'TCP',layer:2}],edges:[{from:'root',to:'a'},{from:'root',to:'b'},{from:'a',to:'c'}]};
+ assert.equal(parseWidget(JSON.stringify(mindmapSpec)).nodes.length,4);assert.equal(parseWidget(JSON.stringify({...mindmapSpec,edges:[{from:'root',to:'a'},{from:'root',to:'b'},{from:'b',to:'a'}]})),null);
  const richPage=await browser.newPage({viewport:{width:1100,height:850}});
  try{
   await richPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'渲染测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
@@ -73,12 +75,15 @@ try{
   const quiz=richPage.getByLabel('极限题卡校验');await quiz.locator('.widget-math .katex').first().waitFor();assert.equal(await quiz.locator('.widget-option .katex').count(),4);
   await quiz.locator('.widget-option').first().click();await quiz.getByRole('button',{name:'提交答案'}).click();await quiz.getByText('回答正确。',{exact:true}).waitFor();assert(await quiz.locator('[role=status] .katex').count()>0);
   await richPage.getByLabel('甘特图',{exact:true}).getByRole('button',{name:'数学二，开始 0，工期 4天'}).click();await richPage.getByText('数学二：开始 0，结束 4，完成 25%',{exact:true}).waitFor();
-  await richPage.getByLabel('分支流程图',{exact:true}).getByRole('button',{name:'节点为空？'}).click();assert.equal(await richPage.locator('.widget-graph-scroll [role=status]').textContent(),'节点为空？');
+  const gantt=richPage.getByLabel('甘特图',{exact:true});await gantt.getByRole('spinbutton',{name:'完成百分比'}).fill('60');await gantt.getByText('数学二：开始 0，结束 4，完成 60%',{exact:true}).waitFor();await gantt.getByRole('button',{name:'恢复原排期'}).click();await gantt.getByText('数学二：开始 0，结束 4，完成 25%',{exact:true}).waitFor();
+  await richPage.getByLabel('分支流程图',{exact:true}).getByRole('button',{name:'节点为空？'}).click();assert.equal(await richPage.locator('.widget-graph-scroll [role=status]').textContent(),'节点为空？');const graph=richPage.getByRole('region',{name:'二叉树判定'});await graph.getByRole('button',{name:'放大画布'}).click();await graph.getByText('125%',{exact:true}).waitFor();await graph.getByRole('button',{name:'重置缩放'}).click();await graph.getByText('100%',{exact:true}).waitFor();
   await richPage.getByRole('button',{name:'网页预览',exact:true}).click();const iframe=richPage.locator('iframe[title="隔离 HTML 网页预览"]');assert.equal(await iframe.getAttribute('sandbox'),'');await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').getByRole('heading',{name:'独立网页测试'}).waitFor();
   assert.equal(await richPage.evaluate(()=>window.PREVIEW_RAN),undefined);assert.equal(external,0);
   assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('script').count(),0);
   assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('a').getAttribute('href'),null);
   await richPage.screenshot({path:'test-results/rich-rendering.png'});
+  await richPage.unroute('**/v1/chat/completions');await richPage.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:richFence+'evera-ui\n'+JSON.stringify(mindmapSpec)+'\n'+richFence}}]})}));
+  await richPage.setViewportSize({width:390,height:900});await richPage.getByRole('textbox',{name:'输入问题'}).fill('生成计算机网络思维导图');await richPage.getByRole('button',{name:'发送',exact:true}).click();const mind=richPage.getByRole('region',{name:'计算机网络知识图'});await mind.getByLabel('思维导图',{exact:true}).waitFor();await mind.getByRole('button',{name:'TCP',exact:true}).click();assert.equal(await mind.getByRole('button',{name:'TCP',exact:true}).getAttribute('aria-pressed'),'true');await mind.getByRole('button',{name:'放大画布'}).click();await mind.getByText('125%',{exact:true}).waitFor();assert(await richPage.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));await richPage.screenshot({path:'test-results/mindmap-390.png'});
  }finally{await richPage.close()}
  console.log('Rich rendering: KaTeX quiz, native graph and Gantt, sandboxed static HTML passed');
 
