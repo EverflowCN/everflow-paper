@@ -14,3 +14,6 @@
 
 
 .question-favorite,.question-record button{border:1px solid var(--line);font-size:12px;padding:6px 10px;border-radius:8px}.question-favorite[aria-pressed=true]{background:var(--surface);font-weight:600}.question-record{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;margin-top:10px;font-size:12px;color:var(--muted)}.question-record button:disabled{opacity:.65;cursor:default}
+
+
+.related-questions{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.related-trigger{border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:12px}.related-item{margin-top:6px}.related-item>button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 10px;text-align:left;border:1px solid var(--line);font-size:13px;border-radius:8px}.related-item>button[aria-expanded=true]{background:var(--surface)}.related-item .question-card{margin:6px 0 12px;padding:10px}.related-item .question-stem{font-size:14px}
