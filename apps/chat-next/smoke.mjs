@@ -552,7 +552,7 @@ try{
  try{
   await diagnostic.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'诊断测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
   await diagnostic.goto(origin+'/chat-next/');
-  await diagnostic.getByRole('button',{name:'设置',exact:true}).click();
+  await diagnostic.getByRole('button',{name:'更多快捷工具'}).click();await diagnostic.getByRole('group',{name:'更多快捷操作'}).getByRole('button',{name:'设置',exact:true}).click();
   await diagnostic.getByText(origin+'/v1/chat/completions',{exact:true}).waitFor();
   let status=401,html=false;
   await diagnostic.route('**/v1/chat/completions',async route=>{
@@ -776,7 +776,7 @@ try{
  assert.equal(calls,1);
  console.log('Mock streaming, reasoning, KaTeX and local usage persistence passed');
  await page.route('**/v1/models',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{id:'mock-model'},{id:'mock-alternative'}]})}));
- await page.getByRole('button',{name:'设置',exact:true}).click();
+ if(await page.getByRole('button',{name:'更多快捷工具'}).isVisible()){await page.getByRole('button',{name:'更多快捷工具'}).click();await page.getByRole('group',{name:'更多快捷操作'}).getByRole('button',{name:'设置',exact:true}).click()}else await page.getByRole('button',{name:'设置',exact:true}).click();
  await page.getByRole('button',{name:'获取模型列表',exact:true}).click();
  await page.getByRole('button',{name:'mock-alternative',exact:true}).waitFor();
  await page.getByRole('textbox',{name:'筛选可用模型'}).fill('alternative');
