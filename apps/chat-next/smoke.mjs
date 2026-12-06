@@ -18,6 +18,8 @@ try{
  assert.equal(endpoint(' https://api.openai.com/ '),'https://api.openai.com/v1/chat/completions');
  assert.equal(endpoint('https://openrouter.ai'),'https://openrouter.ai/api/v1/chat/completions');
  assert.equal(endpoint('https://api.deepseek.com'),'https://api.deepseek.com/chat/completions');
+ assert.equal(endpoint('https://open.bigmodel.cn'),'https://open.bigmodel.cn/api/paas/v4/chat/completions');
+ assert.equal(endpoint('https://open.bigmodel.cn/api/paas/v4/'),'https://open.bigmodel.cn/api/paas/v4/chat/completions');
  assert.equal(endpoint('https://example.com/compat/v1/models'),'https://example.com/compat/v1/chat/completions');
  assert.equal(endpoint('https://example.com/compat/v1/chat/completions/'),'https://example.com/compat/v1/chat/completions');
  assert.throws(()=>endpoint('https://example.com/v1/responses'),/Chat Completions/);
@@ -38,6 +40,17 @@ try{
   html=true;await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();await diagnostic.getByRole('alert').filter({hasText:'服务未返回 JSON'}).waitFor();
   await diagnostic.screenshot({path:'test-results/api-diagnostics-390.png',fullPage:true});
   console.log('API diagnostics: normalized URLs, explicit HTTP status and HTML gateway response passed');
+  await diagnostic.getByRole('button',{name:'智谱 GLM-5.4 预设',exact:true}).click();
+  await diagnostic.getByText('https://open.bigmodel.cn/api/paas/v4/chat/completions',{exact:true}).waitFor();
+  assert.equal(await diagnostic.getByLabel('模型 ID',{exact:true}).inputValue(),'glm-5.4');
+  await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
+  await diagnostic.getByRole('alert').filter({hasText:'未填写 API Key'}).waitFor();
+  await diagnostic.getByLabel('API Key',{exact:true}).fill('mock-only-not-real');
+  await diagnostic.route('https://open.bigmodel.cn/**',route=>route.fulfill({status:401,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'},contentType:'application/json',body:JSON.stringify({error:{code:'1002',message:'invalid'}})}));
+  await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
+  await diagnostic.getByRole('alert').filter({hasText:'智谱 1002 / HTTP 401'}).waitFor();
+  console.log('BigModel preset, missing key and provider-specific error code passed');
+
  }finally{await diagnostic.close()}
 
  for(const values of [[6,2,8,1,4,2],[3,3,3],[-2,0,-1],[9,8,7,6,5],[1,2,3,4]]){
