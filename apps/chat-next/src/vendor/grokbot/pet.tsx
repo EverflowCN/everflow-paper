@@ -906,14 +906,14 @@ export function AppearancePanelInner({ variant = 'menu', onAction, soundOn, noti
       createElement('span', null, a.parts.length > 0 ? PARTS.filter((p) => a.parts.includes(p[0])).map((p) => p[1]).join('、') : '默认无部件')),
     createElement('div', { className: css.toggleBtn },
       ...PARTS.map((p) => createElement('button', {
-        key: p[0], type: 'button', title: p[1], 'aria-pressed': String(a.parts.includes(p[0])),
+        key: p[0], type: 'button', title: p[1], 'aria-label': p[1], 'aria-pressed': String(a.parts.includes(p[0])),
         onClick: () => setAppearance({ ...a, parts: toggleId(a.parts, p[0]) }),
       }, createElement('b', null, p[2]), createElement('span', null, p[1])))),
     createElement('div', { className: css.panelLabel }, createElement('strong', null, '趣味配饰'),
       createElement('span', null, a.accessories.length > 0 ? ACCESSORIES.filter((ac) => a.accessories.includes(ac[0])).map((ac) => ac[1]).join('、') : '默认无配饰')),
     createElement('div', { className: css.toggleBtn },
       ...ACCESSORIES.map((ac) => createElement('button', {
-        key: ac[0], type: 'button', title: ac[1], 'aria-pressed': String(a.accessories.includes(ac[0])),
+        key: ac[0], type: 'button', title: ac[1], 'aria-label': ac[1], 'aria-pressed': String(a.accessories.includes(ac[0])),
         onClick: () => setAppearance({ ...a, accessories: toggleId(a.accessories, ac[0]) }),
       }, createElement('b', null, ac[2]), createElement('span', null, ac[1])))),
     // 控制（音效/通知/隐藏）——原悬停球合并进右键菜单
