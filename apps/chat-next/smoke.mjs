@@ -20,6 +20,121 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ // Current-conversation navigation uses existing branch messages, no API traffic.
+ const railPage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await railPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'导航测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  let railRequests=0;
+  await railPage.route('**/v1/chat/completions',async route=>{
+   railRequests++;
+   const body=route.request().postDataJSON();
+   const answer='第 '+railRequests+' 轮回答\n\n'+Array.from({length:24},(_,i)=>'复习段落 '+(i+1)+'：验证消息导航与滚动定位。').join('\n\n');
+   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:answer}}]})});
+  });
+  await railPage.goto(origin+'/chat-next/');
+  const input=railPage.getByRole('textbox',{name:'输入问题'});
+  for(let i=1;i<=5;i++){
+   await input.fill('测试第 '+i+' 轮问题');await railPage.getByRole('button',{name:'发送',exact:true}).click();
+   await railPage.getByText('第 '+i+' 轮回答',{exact:true}).waitFor();
+   await railPage.getByRole('button',{name:'发送',exact:true}).waitFor();
+  }
+  const rail=railPage.getByRole('navigation',{name:'当前对话轮次导航'}),first=rail.getByRole('button',{name:/跳转到第 1 轮/}),third=rail.getByRole('button',{name:/跳转到第 3 轮/}),last=rail.getByRole('button',{name:/跳转到第 5 轮/});
+  assert.equal(await rail.getByRole('button').count(),5);
+  await third.hover();await rail.getByRole('tooltip').getByText('测试第 3 轮问题',{exact:true}).waitFor();
+  await first.click();
+  await railPage.waitForFunction(()=>{const viewport=document.querySelector('.viewport'),target=viewport.querySelector('[data-evera-turn]');return Math.abs(target.getBoundingClientRect().top-viewport.getBoundingClientRect().top)<42});
+  await railPage.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮'));
+  await first.focus();await first.press('End');assert.equal(await last.evaluate(el=>el===document.activeElement),true);await last.press('Enter');
+  await railPage.waitForFunction(()=>{const viewport=document.querySelector('.viewport'),target=Array.from(viewport.querySelectorAll('[data-evera-turn]')).at(-1);return Math.abs(target.getBoundingClientRect().top-viewport.getBoundingClientRect().top)<42});
+  await railPage.evaluate(()=>{const vp=document.querySelector('.viewport');vp.scrollTop=0});
+  await railPage.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮'));
+  assert.equal(railRequests,5);
+  await railPage.screenshot({path:'test-results/turn-rail-desktop.png'});
+  await railPage.setViewportSize({width:390,height:900});
+  const collapse=railPage.getByRole('button',{name:'收起侧栏',exact:true});if(await collapse.isVisible())await collapse.click();
+  await third.click();await railPage.waitForFunction(()=>{const vp=document.querySelector('.viewport'),node=vp.querySelectorAll('[data-evera-turn]')[2];return Math.abs(node.getBoundingClientRect().top-vp.getBoundingClientRect().top)<42});
+  assert.equal(await railPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await railPage.screenshot({path:'test-results/turn-rail-mobile.png'});
+  assert.equal(railRequests,5);
+ }finally{await railPage.close()}
+ console.log('Turn rail: preview, exact jump, keyboard, scroll tracking, mobile, no additional API requests passed');
+
+ // Seed 88 historical turns, then exercise the overflow rail without model calls.
+ const longRail=await browser.newPage({viewport:{width:1440,height:900}});
+ try{
+  await longRail.addInitScript(()=>{
+   const make=(id,n)=>({id,title:'历史导航 '+id,customTitle:true,messages:Array.from({length:n},(_,i)=>[
+    {id:id+'-u-'+i,role:'user',content:[{type:'text',text:'历史问题 '+(i+1)}]},
+    {id:id+'-a-'+i,role:'assistant',content:[{type:'text',text:'历史回答 '+(i+1)+'\n\n'+Array.from({length:7},(_,j)=>'复习内容 '+(j+1)).join('\n\n')}]}
+   ]).flat()});
+   localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([make('长会话',88),make('短会话',2)]));
+  });
+  let calls=0;await longRail.route('**/chat/completions',async route=>{calls++;await route.abort()});
+  await longRail.goto(origin+'/chat-next/');
+  await longRail.getByRole('button',{name:'历史导航 长会话',exact:true}).click();
+  const rail=longRail.getByRole('navigation',{name:'当前对话轮次导航'});
+  await rail.waitFor();assert.equal(await rail.getByRole('button').count(),88);
+  const scroll=rail.locator('.turn-rail-scroll');
+  assert(await scroll.evaluate(el=>el.scrollHeight>el.clientHeight));
+  await rail.getByRole('button',{name:/跳转到第 1 轮：/}).focus();
+  await rail.getByRole('button',{name:/跳转到第 1 轮：/}).press('Enter');
+  await longRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮：'));
+  await rail.getByRole('button',{name:/跳转到第 1 轮：/}).press('End');
+  await rail.getByRole('button',{name:/跳转到第 88 轮：/}).press('Enter');
+  await longRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 88 轮：'));
+  await rail.getByRole('button',{name:/跳转到第 88 轮：/}).hover();
+  await rail.getByRole('tooltip').getByText('历史问题 88',{exact:true}).waitFor();
+  await longRail.waitForFunction(()=>{const t=document.querySelector('.turn-rail-preview')?.getBoundingClientRect(),v=document.querySelector('.viewport').getBoundingClientRect(),f=document.querySelector('.footer').getBoundingClientRect();return t&&t.top>=v.top-1&&t.bottom<=Math.min(v.bottom,f.top)+1});
+  await longRail.screenshot({path:'test-results/turn-rail-long-history.png'});
+  await longRail.getByRole('button',{name:'历史导航 短会话',exact:true}).click();
+  await rail.waitFor();assert.equal(await rail.getByRole('button').count(),2);
+  assert.equal(await rail.getByRole('button',{name:/跳转到第 88 轮：/}).count(),0);
+  await longRail.reload();
+  await longRail.getByRole('button',{name:'历史导航 长会话',exact:true}).click();
+  await rail.waitFor();assert.equal(await rail.getByRole('button').count(),88);
+  assert.equal(calls,0);
+ }finally{await longRail.close()}
+ console.log('Long turn rail: 88 restored turns, overflow, keyboard, preview bounds, conversation switching and zero model requests passed');
+
+ // More than 120 turns uses the fixed-pitch window, retaining logical jump targets.
+ const hugeRail=await browser.newPage({viewport:{width:1440,height:900}});
+ try{
+  await hugeRail.addInitScript(()=>{
+   const messages=Array.from({length:320},(_,i)=>[
+    {id:'hu-u-'+i,role:'user',content:[{type:'text',text:'长历史问题 '+(i+1)}]},
+    {id:'hu-a-'+i,role:'assistant',content:[{type:'text',text:'长历史回答 '+(i+1)+'\n\n'+Array.from({length:5},(_,j)=>'复习段落 '+j).join('\n\n')}]}
+   ]).flat();
+   localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([{id:'huge',title:'320轮历史测试',customTitle:true,messages}]));
+  });
+  let calls=0;await hugeRail.route('**/chat/completions',async route=>{calls++;await route.abort()});
+  await hugeRail.goto(origin+'/chat-next/');
+  await hugeRail.getByRole('button',{name:'320轮历史测试',exact:true}).click();
+  const rail=hugeRail.getByRole('navigation',{name:'当前对话轮次导航'}),scroll=rail.locator('.turn-rail-scroll');
+  await rail.locator('.turn-rail-window').waitFor();
+  assert((await rail.getByRole('button').count())<70);
+  assert.equal(await hugeRail.locator('[data-evera-turn]').count(),320);
+  const initial=rail.locator('button[tabindex="0"]');await initial.focus();await initial.press('Home');
+  const first=rail.getByRole('button',{name:/跳转到第 1 轮：/});
+  await first.waitFor();await first.press('Enter');
+  await hugeRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 1 轮：'));
+  await first.press('End');
+  const last=rail.getByRole('button',{name:/跳转到第 320 轮：/});await last.waitFor();
+  await hugeRail.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')?.includes('第 320 轮：'));
+  await last.press('Enter');
+  await hugeRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 320 轮：'));
+  await scroll.evaluate(el=>{el.scrollTop=1490});
+  const middle=rail.getByRole('button',{name:/跳转到第 150 轮：/});await middle.waitFor();
+  await middle.click();
+  await hugeRail.waitForFunction(()=>document.querySelector('.turn-rail-mark[aria-current=true]')?.getAttribute('aria-label')?.includes('第 150 轮：'));
+  assert((await rail.getByRole('button').count())<70);
+  assert.equal(calls,0);
+  await hugeRail.screenshot({path:'test-results/turn-rail-virtual-320.png'});
+ }finally{await hugeRail.close()}
+ console.log('Virtual rail: 320 logical turns, bounded mounted marks, Home/End and middle jump passed');
+
+
+
+
  // A valid tiny one-page PDF, generated locally without a fixture dependency.
  const makeTextPDF=()=>{
   const stream='BT /F1 12 Tf 40 100 Td (LOCAL PDF CONTENT) Tj ET';
