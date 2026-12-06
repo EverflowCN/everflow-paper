@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
 import {readUsage,mergeUsage} from './src/request-usage.js';
 import {studySummary} from './src/study-dashboard.js';
@@ -18,6 +19,65 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ // Agent tools: fragmented SSE call, bounded round loop, usage aggregation and no private tools.
+ const agentSignal=new AbortController().signal;
+ const emptyLookup=async()=>({rows:[],failures:0});
+ assert.equal((await runTool('read_file','{}',{lookup:emptyLookup,signal:agentSignal})).ok,false);
+ assert.equal((await runTool('ipv4_subnet','{"ip":"192.168.1.37","prefix":24,"extra":1}',{lookup:emptyLookup,signal:agentSignal})).ok,false);
+ assert.equal((await runTool('ipv4_subnet','{"ip":"192.168.1.37","prefix":24}',{lookup:emptyLookup,signal:agentSignal})).value.network,'192.168.1.0');
+ assert.equal(sumRoundUsage([{total:10},null]).total,null);
+
+ const smallHistory=boundAgentHistory([{role:'system',content:'system'},{role:'user',content:'x'.repeat(80)},{role:'assistant',content:'old'},{role:'user',content:'latest'}],50);
+ assert.equal(smallHistory.omitted,2);assert.deepEqual(smallHistory.messages.map(m=>m.content),['system','latest']);
+ const jsonResponse=(message,finish_reason='stop',total=8)=>new Response(JSON.stringify({choices:[{message,finish_reason}],usage:{total_tokens:total}}),{headers:{'Content-Type':'application/json'}});
+ let duplicates=0,duplicateRequests=0,duplicateFinal;
+ const publicLookup=async()=>{duplicates++;return {rows:[],failures:0}};
+ const duplicateTool=(id,args)=>({id,type:'function',function:{name:'search_questions',arguments:args}});
+ const duplicateRequest=async(history,tools)=>{duplicateRequests++;return duplicateRequests===1?jsonResponse({content:null,tool_calls:[duplicateTool('a','{"query":"树","subject":"408"}'),duplicateTool('b','{"subject":"408","query":"树"}')]},'tool_calls'):jsonResponse({content:'完成'})};
+ for await(const state of runAgent({request:duplicateRequest,messages:[{role:'user',content:'查树题'}],signal:agentSignal,kind:'custom',lookup:publicLookup}))duplicateFinal=state;
+ assert.equal(duplicates,1);assert.equal(duplicateFinal.events[1].reused,true);assert.equal(duplicateFinal.usage.total,16);assert.equal(duplicateFinal.requestCount,2);
+ let incompleteFinal;
+ const truncated=async()=>new Response('data: '+JSON.stringify({choices:[{delta:{content:'部分答案'},finish_reason:'length'}],usage:{total_tokens:17}})+'\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ for await(const state of runAgent({request:truncated,messages:[{role:'user',content:'问题'}],signal:agentSignal,kind:'custom',lookup:emptyLookup}))incompleteFinal=state;
+ assert.equal(incompleteFinal.complete,false);assert.equal(incompleteFinal.usage.total,17);
+ let blocked=0;
+ const rejected=async()=>jsonResponse({tool_calls:[duplicateTool('c','{"query":"树","subject":"408"}')]},'length');
+ await assert.rejects(async()=>{for await(const _ of runAgent({request:rejected,messages:[{role:'user',content:'问题'}],signal:agentSignal,kind:'custom',lookup:async()=>{blocked++;return {rows:[],failures:0}}})){}},/未完整结束/);
+ assert.equal(blocked,0);
+ console.log('Agent guardrails: bounded history, deduplicated tool execution and interrupted usage passed');
+
+ let agentCalls=0;const received=[];
+ const agentRequest=async(messages,tools)=>{
+  received.push({messages:structuredClone(messages),tools});agentCalls++;
+  const chunks=agentCalls===1?[
+   {choices:[{delta:{tool_calls:[{index:0,id:'call_1',type:'function',function:{name:'ipv4_',arguments:'{"ip":"192.168.'}}]}}]},
+   {choices:[{delta:{tool_calls:[{index:0,function:{name:'subnet',arguments:'1.37","prefix":24}'}}]},finish_reason:'tool_calls'}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}}
+  ]:[{choices:[{delta:{content:'网络地址是 192.168.1.0'},finish_reason:'stop'}],usage:{prompt_tokens:20,completion_tokens:5,total_tokens:25}}];
+  return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ };
+ let finalAgent;for await(const state of runAgent({request:agentRequest,messages:[{role:'user',content:'计算子网'}],signal:agentSignal,kind:'custom',lookup:emptyLookup}))finalAgent=state;
+ assert.equal(agentCalls,2);assert.equal(finalAgent.usage.total,40);assert.equal(finalAgent.events[0].status,'complete');assert.equal(finalAgent.answer,'网络地址是 192.168.1.0');assert.equal(received[1].messages.at(-1).role,'tool');assert.equal(JSON.parse(received[1].messages.at(-1).content).value.network,'192.168.1.0');
+ const agentPage=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  await agentPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'工具测试',base:origin+'/v1',model:'mock-model',key:'',remember:false,agentTools:true}]})),{origin});
+  let requests=0;
+  await agentPage.route('**/v1/chat/completions',async route=>{
+   const body=route.request().postDataJSON();requests++;assert.equal(body.tools.length,3);
+   const msg=requests===1?{content:null,tool_calls:[{id:'call_browser',type:'function',function:{name:'cache_mapping',arguments:'{"address":1024,"blockBytes":16,"sets":64}'}}]}:{content:'计算完成：Tag 为 1'};
+   if(requests===2){assert.equal(body.messages.at(-1).role,'tool');assert.equal(JSON.parse(body.messages.at(-1).content).value.tag,1)}
+   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:msg,finish_reason:requests===1?'tool_calls':'stop'}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}})});
+  });
+  await agentPage.goto(origin+'/chat-next/');await agentPage.getByRole('textbox',{name:'输入问题'}).fill('计算 Cache 地址');await agentPage.getByRole('button',{name:'发送',exact:true}).click();
+  await agentPage.getByText('计算完成：Tag 为 1',{exact:true}).waitFor();
+  await agentPage.getByLabel('工具调用记录').getByText('工具调用 · 1 次').waitFor();assert.equal(requests,2);
+  await agentPage.getByRole('button',{name:'本次用量',exact:true}).click();await agentPage.locator('.usage-panel').getByText('30',{exact:true}).waitFor();
+  await agentPage.getByText('工具调用 · 1 次',{exact:true}).click();await agentPage.getByText('Tag 1 · 组号 0 · 块内偏移 0',{exact:true}).waitFor();
+  await agentPage.getByText('本轮模型请求 2 次',{exact:true}).waitFor();
+  await agentPage.screenshot({path:'test-results/agent-tools-390.png',fullPage:true});
+ }finally{await agentPage.close()}
+ console.log('Agent tools: validated calls, streamed arguments, multi-request usage and browser tool trace passed');
+
  assert.equal(polynomial([0,0,1],2),4);assert.equal(derivative([0,0,1],2),4);
  assert.equal(subnet('192.168.1.37',24).network,'192.168.1.0');assert.equal(subnet('192.168.1.37',24).broadcast,'192.168.1.255');
  assert.deepEqual(cacheMapping(1024,16,64),{offset:0,set:0,tag:1,offsetBits:4,indexBits:6});
