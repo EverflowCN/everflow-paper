@@ -297,10 +297,10 @@ try{
 
 
 
- // A valid tiny one-page PDF, generated locally without a fixture dependency.
+ // A valid tiny two-page PDF, generated locally without a fixture dependency.
  const makeTextPDF=()=>{
   const stream='BT /F1 12 Tf 40 100 Td (LOCAL PDF CONTENT) Tj ET';
-  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'];
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>'];
   let data='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(data.length);data+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});const xref=data.length;
   data+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
   return Buffer.from(data,'ascii');
@@ -321,6 +321,12 @@ try{
   await picker.setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:makeTextPDF()});
   await preview.waitFor({timeout:30000});assert((await preview.inputValue()).includes('LOCAL PDF CONTENT'));assert((await preview.inputValue()).includes('第 1 页'));assert.equal(requests,1);
   await documentPage.screenshot({path:'test-results/document-preview-390.png',fullPage:true});
+  const before=await preview.inputValue();await preview.fill(before+'\nEDITED');await dialog.getByRole('button',{name:'页面预览',exact:true}).click();
+  const first=dialog.locator('canvas[data-ready="true"]');await first.waitFor({timeout:30000});assert.equal(await first.getAttribute('aria-label'),'PDF 第 1 页');assert(await dialog.getByRole('button',{name:'上一页',exact:true}).isDisabled());const w1=await first.evaluate(c=>c.width);
+  await dialog.getByRole('button',{name:'下一页',exact:true}).click();await dialog.locator('canvas[data-ready="true"][aria-label="PDF 第 2 页"]').waitFor({timeout:30000});assert.notEqual(await first.evaluate(c=>c.width),w1);assert(await dialog.getByRole('button',{name:'下一页',exact:true}).isDisabled());
+  await documentPage.screenshot({path:'test-results/pdf-page-preview-390.png',fullPage:true});
+  await dialog.getByRole('button',{name:'上一页',exact:true}).click();await dialog.locator('canvas[data-ready="true"][aria-label="PDF 第 1 页"]').waitFor({timeout:30000});
+  await dialog.getByRole('button',{name:'文字预览',exact:true}).click();assert.equal(await preview.inputValue(),before+'\nEDITED');assert.equal(requests,1);
   await dialog.getByRole('button',{name:'取消',exact:true}).click();assert.equal(requests,1);
  }finally{await documentPage.close()}
  console.log('Document preview: local text/PDF extraction, edit, explicit send, no auto tools passed');
