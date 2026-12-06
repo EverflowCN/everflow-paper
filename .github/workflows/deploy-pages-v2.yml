@@ -505,7 +505,7 @@ jobs:
           set -euo pipefail
           endpoint="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages"
           for attempt in $(seq 1 12); do
-            if gh api "$endpoint" --jq '.artifacts[] | select(.name == "github-pages" and .expired == false) | .id' | grep -Eq '^[0-9]+; then
+            if gh api "$endpoint" --jq 'any(.artifacts[]; .name == "github-pages" and .expired == false)' | grep -Fxq true; then
               echo "Pages artifact is visible through the Actions API"
               exit 0
             fi
