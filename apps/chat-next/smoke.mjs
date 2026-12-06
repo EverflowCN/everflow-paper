@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {normalizeMathMarkdown} from './src/math-markdown.js';
 import {studySummary} from './src/study-dashboard.js';
 import {endpoint,normalizeApiKey} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
@@ -16,6 +17,56 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ assert.equal(normalizeMathMarkdown('正文 \\(x^2\\)'), '正文 $x^2$');
+ assert.equal(normalizeMathMarkdown('`\\(x\\)`'), '`\\(x\\)`');
+ const fixture=String.raw`## 极限专项练习
+
+**第 1 题（等价无穷小）**
+
+当 \(x\to0\) 时，求 \(a,n\) 的值。
+
+---
+
+**第 2 题**
+
+$\lim_{x\to0}\left(\frac{1+\tan x}{1+\sin x}\right)^{1/x^3}$
+
+---
+
+**第 3 题**
+
+\[\lim_{x\to0}\frac{\cos x-e^{-x^2/2}}{x^4}\]
+
+**第 4 题**
+
+求 \(\alpha\) 的值，使下列极限存在且非零：
+
+$$
+\lim_{x\to0^+}\frac{\int_0^{x^2}\ln(1+t)\,dt}{x^\alpha}
+$$
+
+`;
+ for(const width of [1440,820,390]){
+  const math=await browser.newPage({viewport:{width,height:900}});
+  try{
+   await math.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'排版测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+   await math.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:fixture}}]})}));
+   await math.goto(origin+'/chat-next/');
+   await math.getByRole('textbox',{name:'输入问题'}).fill('极限排版测试');
+   await math.getByRole('button',{name:'发送',exact:true}).click();
+   const content=math.locator('.message.assistant .markdown');
+   await content.getByRole('heading',{name:'极限专项练习'}).waitFor();
+   assert.equal(await content.locator('.katex-display').count(),3);
+   assert.equal(await content.locator('.katex-error').count(),0);
+   assert.equal(await content.locator('hr').first().evaluate(e=>getComputedStyle(e).height),'1px');
+   assert(await content.locator('.katex-display').first().evaluate(e=>e.clientWidth<=e.closest('.markdown').clientWidth));
+   await math.screenshot({path:'test-results/math-layout-'+width+'.png',fullPage:true});
+   await math.getByRole('button',{name:'切换主题',exact:true}).click();
+   await math.screenshot({path:'test-results/math-layout-dark-'+width+'.png',fullPage:true});
+   console.log('Math layout: inline and display delimiters, standalone limits and responsive separators passed '+width);
+  }finally{await math.close()}
+ }
+
  const stored={'everflow-408-zhenti-wall-v1':JSON.stringify({'2026-8':{correct:false,attempts:3,correctCount:1,favorite:true,note:'preserve'},'2025-8':{correct:true,attempts:2,correctCount:2},'2024-9':{favorite:true},'2023-7':{correct:true,attempts:2,correctCount:9}}),'evera-chat-question-attempt-v1:test':JSON.stringify({correct:true,attempts:2,correctCount:1,synced:true})};
  const mockStorage={getItem:k=>stored[k]??null,key:i=>Object.keys(stored)[i],length:Object.keys(stored).length};
  const stat=studySummary(mockStorage,{'2026':{'8':'查找'}});
