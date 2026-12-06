@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {thinkingParams,supportsThinking} from './src/thinking.js';
 import {buildContext,quotedDraft} from './src/context-window.js';
 import {sessionMatches,referenceDraft} from './src/session-reference.js';
 import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
@@ -21,6 +22,23 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ const supported={base:'https://api.deepseek.com/v1',model:'deepseek-v4-pro'};
+ assert(supportsThinking(supported));assert.deepEqual(thinkingParams(supported,'default'),{});
+ assert.deepEqual(thinkingParams(supported,'max'),{thinking:{type:'enabled'},reasoning_effort:'max'});
+ assert.deepEqual(thinkingParams(supported,'none'),{thinking:{type:'disabled'},reasoning_effort:'none'});
+ assert.deepEqual(thinkingParams({...supported,base:'https://other.example/v1'},'high'),{});
+ assert.deepEqual(thinkingParams({...supported,model:'deepseek-chat'},'high'),{});
+ const thinkPage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await thinkPage.addInitScript(()=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'ds',profiles:[{id:'ds',name:'DeepSeek 测试',base:'https://api.deepseek.com/v1',model:'deepseek-v4-pro',key:'mock-only',remember:true}]})));
+  const calls=[];await thinkPage.route('https://api.deepseek.com/**',async route=>{if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, content-type'}});return}calls.push(route.request().postDataJSON());await route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify({choices:[{message:{content:'思考配置测试成功'}}]})})});
+  await thinkPage.goto(origin+'/chat-next/');await thinkPage.getByRole('group',{name:'思考强度'}).getByRole('button',{name:'最高',exact:true}).click();
+  await thinkPage.getByRole('textbox',{name:'输入问题'}).fill('解释矩阵相似');
+  await thinkPage.getByRole('button',{name:'发送',exact:true}).click();await thinkPage.getByText('思考配置测试成功',{exact:true}).waitFor();assert.equal(calls.length,1);assert.deepEqual(calls[0].thinking,{type:'enabled'});assert.equal(calls[0].reasoning_effort,'max');
+ }finally{await thinkPage.close()}
+ console.log('Thinking: official model gating and outgoing effort parameters passed');
+
 
  const refFixture=[{id:'old',title:'线代笔记',messages:[{role:'assistant',content:[{type:'reasoning',text:'SECRET_REASONING'},{type:'text',text:'特征值计算'}]}]},{id:'current',title:'当前',messages:[{role:'user',content:[{type:'text',text:'特征值'}]}]},{id:'archive',archived:true,messages:[{role:'user',content:[{type:'text',text:'特征值'}]}]}];
  const refs=sessionMatches(refFixture,'current','特征值');assert.equal(refs.length,1);assert(!referenceDraft(refs[0]).includes('SECRET_REASONING'));
