@@ -64,6 +64,6 @@
 .turn-rail-preview small,.turn-rail-preview span{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 .turn-rail-preview strong{font-weight:600;overflow-wrap:anywhere}
 .turn-rail-preview span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.thread:has(.turn-rail)>.viewport{padding-right:34px;padding-left:34px}
-@media(max-width:600px){.turn-rail{right:2px;width:21px}.turn-rail-mark{height:18px}.turn-rail-mark[aria-current=true]:before{width:17px}.thread:has(.turn-rail)>.viewport{padding-right:26px;padding-left:12px}}
+.thread:has(.turn-rail) .messages{padding-inline:12px}
+@media(max-width:600px){.turn-rail{right:2px;width:21px}.turn-rail-mark{height:18px}.turn-rail-mark[aria-current=true]:before{width:17px}.thread:has(.turn-rail) .messages{padding-right:18px;padding-left:0}}
 @media(prefers-reduced-motion:reduce){.turn-rail-mark:before{transition:none}}

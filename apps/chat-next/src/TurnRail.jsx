@@ -19,7 +19,7 @@ export function buildTurnItems(messages){
 }
 export default function TurnRail({messages,viewportRef}){
  const items=useMemo(()=>buildTurnItems(messages),[messages]),ids=JSON.stringify(items.map(t=>t.id));
- const [active,setActive]=useState(null),[hover,setHover]=useState(null),[focus,setFocus]=useState(null),[band,setBand]=useState(null),[fade,setFade]=useState({top:false,bottom:false});
+ const [active,setActive]=useState(null),[hover,setHover]=useState(null),[focus,setFocus]=useState(null),[band,setBand]=useState(null),[fade,setFade]=useState({top:false,bottom:false}),[previewTop,setPreviewTop]=useState(null);
  const railRef=useRef(null),pointer=useRef(false),anchors=useRef(new Map()),previewId=useId();
  useEffect(()=>{
   const viewport=viewportRef.current;if(!viewport||!items.length)return;
@@ -71,11 +71,13 @@ export default function TurnRail({messages,viewportRef}){
   e.preventDefault();railRef.current?.querySelectorAll('button')[next]?.focus();
  }
  const preview=items.find(t=>t.id===(hover||focus));
+ const positionPreview=()=>{const rail=railRef.current;if(!rail||!preview)return;const mark=Array.from(rail.querySelectorAll('button')).find(b=>b.dataset.turn===preview.id);if(!mark)return;const center=mark.getBoundingClientRect().top-rail.getBoundingClientRect().top+mark.offsetHeight/2;setPreviewTop(Math.min(Math.max(0,center),rail.clientHeight))};
+ useEffect(positionPreview,[preview?.id,band,ids,fade]);
  if(items.length<2)return null;
  return <nav className="turn-rail" aria-label="当前对话轮次导航" style={band?{top:band.top,maxHeight:band.height,visibility:band.height<24?'hidden':'visible'}:undefined} onPointerEnter={()=>{pointer.current=true}} onPointerLeave={()=>{pointer.current=false;setHover(null)}}>
-  <div ref={railRef} className={'turn-rail-scroll'+(fade.top?' fade-top':'')+(fade.bottom?' fade-bottom':'')} onScroll={updateFade}>
+  <div ref={railRef} className={'turn-rail-scroll'+(fade.top?' fade-top':'')+(fade.bottom?' fade-bottom':'')} onScroll={()=>{updateFade();positionPreview()}}>
    {items.map((item,i)=><button type="button" className="turn-rail-mark" key={item.id} data-turn={item.id} aria-current={active===item.id?'true':undefined} aria-label={'跳转到第 '+(i+1)+' 轮：'+item.prompt} aria-describedby={preview?.id===item.id?previewId:undefined} onPointerEnter={()=>setHover(item.id)} onFocus={()=>setFocus(item.id)} onBlur={()=>setFocus(null)} onClick={()=>jump(item.id)} onKeyDown={e=>keydown(e,i)}/>)}
   </div>
-  {preview&&<div className="turn-rail-preview" role="tooltip" id={previewId}><small>第 {items.indexOf(preview)+1} 轮</small><strong>{preview.prompt}</strong>{preview.response&&<span>{preview.response}</span>}</div>}
+  {preview&&<div className="turn-rail-preview" role="tooltip" id={previewId} style={previewTop===null?undefined:{top:previewTop}}><small>第 {items.indexOf(preview)+1} 轮</small><strong>{preview.prompt}</strong>{preview.response&&<span>{preview.response}</span>}</div>}
  </nav>
 }

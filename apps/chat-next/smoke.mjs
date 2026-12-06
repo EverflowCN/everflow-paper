@@ -51,6 +51,7 @@ try{
   assert.equal(railRequests,5);
   await railPage.screenshot({path:'test-results/turn-rail-desktop.png'});
   await railPage.setViewportSize({width:390,height:900});
+  const collapse=railPage.getByRole('button',{name:'收起侧栏',exact:true});if(await collapse.isVisible())await collapse.click();
   await third.click();await railPage.waitForFunction(()=>{const vp=document.querySelector('.viewport'),node=vp.querySelectorAll('[data-evera-turn]')[2];return Math.abs(node.getBoundingClientRect().top-vp.getBoundingClientRect().top)<42});
   assert.equal(await railPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await railPage.screenshot({path:'test-results/turn-rail-mobile.png'});
