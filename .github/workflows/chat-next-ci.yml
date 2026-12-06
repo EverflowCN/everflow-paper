@@ -4,6 +4,8 @@ on:
     paths:
       - 'apps/chat-next/**'
       - 'site/chat/**'
+      - 'backend/api/chat/**'
+      - 'backend/bigmodel-relay.test.mjs'
       - '.github/workflows/chat-next-ci.yml'
       - '.github/workflows/deploy-pages-v2.yml'
   workflow_dispatch:
@@ -20,6 +22,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - run: node --test ../../backend/bigmodel-relay.test.mjs
       - run: npm install --no-audit --no-fund
       - name: Check source syntax before security and build jobs
         run: |
