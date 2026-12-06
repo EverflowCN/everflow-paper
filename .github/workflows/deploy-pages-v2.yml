@@ -339,6 +339,26 @@ jobs:
           cp -R apps/chat-next/dist/. site/chat-next/
           test -s site/chat-next/index.html
 
+      # Isolated, optional Galaxy preview. Pinned public commit, no checkout credentials.
+      - name: Prepare isolated Galaxy preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          if (
+            set -euo pipefail
+            git init .galaxy-source
+            git -C .galaxy-source fetch --depth=1 https://github.com/EverflowCN/galaxy-explorer.git abd008bce006a6314c2a64bef8fec22aae8a535a
+            git -C .galaxy-source checkout --detach FETCH_HEAD
+            test "$(git -C .galaxy-source rev-parse HEAD)" = "abd008bce006a6314c2a64bef8fec22aae8a535a"
+            (cd .galaxy-source && node .github/scripts/validate.mjs && node test/journey-test.mjs)
+            node scripts/prepare-galaxy-preview.mjs .galaxy-source site/galaxy
+          ); then
+            echo "Galaxy preview assembled"
+          else
+            rm -rf site/galaxy/runtime
+            echo "::warning::Galaxy preview unavailable; existing site deployment continues."
+          fi
+
       - name: Verify site
         shell: bash
         run: |
