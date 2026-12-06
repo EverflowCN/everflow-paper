@@ -32,7 +32,7 @@ export default function UIPet({running,messages}){
  useEffect(()=>()=>{timers.current.forEach(id=>clearTimeout(id));timers.current.clear();store.dispose()},[store]);
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(settings))}catch{}},[settings]);
  useEffect(()=>{const m=matchMedia('(min-width: 1100px)'),change=e=>{setWide(e.matches);setOpen(false)};m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
- useEffect(()=>{if(!open)return;const key=e=>{if(e.key==='Escape')setOpen(false)},outside=e=>{if(root.current&&!root.current.contains(e.target))setOpen(false)};window.addEventListener('keydown',key);window.addEventListener('pointerdown',outside);return()=>{window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside)}},[open]);
+ useEffect(()=>{if(!open)return;const key=e=>{if(e.key==='Escape')setOpen(false)},outside=e=>{if(root.current&&!root.current.contains(e.target)&&!settingsDialog.current?.contains(e.target))setOpen(false)};window.addEventListener('keydown',key);window.addEventListener('pointerdown',outside);return()=>{window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside)}},[open]);
  useEffect(()=>{if(!customize)return;const d=settingsDialog.current;d.showModal();return()=>{if(d.open)d.close()}},[customize]);
  function closeSettings(){setCustomize(false);requestAnimationFrame(()=>settingsTrigger.current?.focus())}
  const total=usage?.usage?.total;
