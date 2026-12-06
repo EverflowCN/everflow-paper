@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {buildContext,quotedDraft} from './src/context-window.js';
 import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
 import {readUsage,mergeUsage} from './src/request-usage.js';
@@ -19,6 +20,30 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ const contextFixture=Array.from({length:10},(_,i)=>[{role:'user',content:[{type:'text',text:'问'+i+'x'.repeat(100)}]},{role:'assistant',content:[{type:'text',text:'答'+i}]}]).flat();
+ const boundedContext=buildContext(contextFixture,{budget:250});assert.equal(boundedContext.stats.omitted,16);assert.equal(boundedContext.selected[0].role,'user');assert.equal(boundedContext.selected.at(-1).content[0].text,'答9');
+ assert.equal(buildContext(contextFixture).stats.included,20);
+ assert(quotedDraft('一个公式','assistant').includes('一个公式'));
+ const quotePage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await quotePage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'引用测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  const bodies=[];await quotePage.route('**/v1/chat/completions',async route=>{bodies.push(route.request().postDataJSON());await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'第一步：计算特征值。\n\n第二步：求特征向量。'}}],usage:{prompt_tokens:10,completion_tokens:20,total_tokens:30}})})});
+  await quotePage.goto(origin+'/chat-next/');const input=quotePage.getByRole('textbox',{name:'输入问题'});await input.fill('矩阵怎么对角化？');await quotePage.getByRole('button',{name:'发送',exact:true}).click();
+  await quotePage.getByText('第一步：计算特征值。',{exact:true}).waitFor();
+  await quotePage.getByRole('button',{name:'发送',exact:true}).waitFor();
+  await input.fill('详细解释');await quotePage.locator('.message.assistant').getByRole('button',{name:'引用消息',exact:true}).click();
+  assert((await input.inputValue()).includes('第二步：求特征向量。'));assert((await input.inputValue()).endsWith('详细解释'));assert.equal(bodies.length,1);
+  await input.fill('');await quotePage.evaluate(()=>{const p=Array.from(document.querySelectorAll('.message.assistant .markdown p')).find(n=>n.textContent==='第一步：计算特征值。');const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r)});
+  await quotePage.getByRole('button',{name:'追问选中文字'}).click();assert((await input.inputValue()).includes('第一步：计算特征值。'));assert(!(await input.inputValue()).includes('第二步'));
+  assert.equal(bodies.length,1);await quotePage.getByRole('button',{name:'发送',exact:true}).click();
+  await quotePage.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
+  await quotePage.getByRole('button',{name:'发送',exact:true}).waitFor();
+  assert.equal(bodies.length,2);assert(bodies[1].messages.at(-1).content.includes('第一步：计算特征值。'));
+  await quotePage.getByLabel('文本上下文预算').waitFor();await quotePage.screenshot({path:'test-results/quote-context.png'});
+ }finally{await quotePage.close()}
+ console.log('Quote and context: exact selected text, draft preservation, explicit send, whole-turn budget passed');
+
 
  // Current-conversation navigation uses existing branch messages, no API traffic.
  const railPage=await browser.newPage({viewport:{width:1280,height:900}});
