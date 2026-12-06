@@ -29,7 +29,7 @@ export default async function handler(req,res){
  if(typeof key!=='string'||key.length<8||key.length>1024||! /^[\x21-\x7e]+$/.test(key)||!validRequest(p))return json(req,res,400,{relayError:'invalid_request'});
  // Explicit allowlist: do not forward arbitrary URLs, arbitrary headers, login tokens or extra parameters.
  const payload={model:p.model,stream:true,messages:p.messages.map(m=>({role:m.role,content:m.content})),max_tokens:8192};
- if(/^glm-5\.[34](?:$|-)/i.test(p.model))payload.reasoning_effort='low';
+ if(/^glm-5\.[34](?:$|-)/i.test(p.model))if(['low','high','max'].includes(p.reasoning_effort))payload.reasoning_effort=p.reasoning_effort;
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),170000);
  const disconnect=()=>controller.abort();res.once('close',disconnect);
  try{
