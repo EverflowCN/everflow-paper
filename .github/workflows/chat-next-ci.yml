@@ -5,6 +5,7 @@ on:
       - 'apps/chat-next/**'
       - 'site/chat/**'
       - '.github/workflows/chat-next-ci.yml'
+      - '.github/workflows/deploy-pages-v2.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,10 +52,22 @@ jobs:
             apps/chat-next/audit-full.json
             apps/chat-next/audit-runtime.json
             apps/chat-next/package-lock.json
-      - name: Reject high or critical runtime vulnerabilities
-        run: npm audit --omit=dev --audit-level=high
+      - name: Reject high or critical dependency vulnerabilities
+        run: npm audit --audit-level=high
       - run: npm run build
       - run: test -s dist/index.html
+      - name: Check preview against Pages privacy rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -RIlEi --include='*.html' --include='*.js' --include='*.css' --include='*.json' 'EverflowCN|408-exercise-paper-generator|raw\.githubusercontent\.com/EverflowCN|TommyTay0712|408-exam-paper|CSYanKu|ForeverLink|Hermes 408' dist; then
+            echo 'Preview privacy marker detected'
+            exit 1
+          fi
+          if grep -RIlE --include='*.html' --include='*.js' --include='*.css' '(^|[^0-9])1576([^0-9]|$)' dist; then
+            echo 'Preview exact-count privacy marker detected'
+            exit 1
+          fi
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node smoke.mjs
