@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
 import {resolveStudyIntent} from './src/intent.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -13,6 +14,43 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ for(const values of [[6,2,8,1,4,2],[3,3,3],[-2,0,-1],[9,8,7,6,5],[1,2,3,4]]){
+  assert.deepEqual(quickSortTrace(values).at(-1).values,[...values].sort((a,b)=>a-b));
+ }
+ assert.deepEqual(graphTrace('A','bfs').at(-1).order,['A','B','C','D','E','F']);
+ assert.deepEqual(graphTrace('A','dfs').at(-1).order,['A','B','D','E','F','C']);
+ assert.equal(pageTrace([1,2,3,1,4,2,5],3,'FIFO').at(-1).faults,5);
+ assert.equal(pageTrace([1,2,3,1,4,2,5],3,'LRU').at(-1).faults,6);
+ for(const width of [1440,390]){
+  const lab=await browser.newPage({viewport:{width,height:900}});
+  try{
+   const errors=[];lab.on('pageerror',e=>errors.push(e.message));await lab.goto(origin+'/chat-next/');
+   if(width===390)await lab.getByRole('button',{name:'展开侧栏'}).click();
+   await lab.getByRole('button',{name:'408 算法演示',exact:true}).click();
+   const dialog=lab.getByRole('dialog',{name:'408 算法演示'});
+   await dialog.waitFor();
+   const range=dialog.getByRole('slider',{name:'演示步骤'});
+   async function last(){await range.focus();await range.press('End')}
+   await last();
+   assert.deepEqual(await dialog.locator('.algo-cell>strong').allTextContents(),['1','2','2','4','6','8']);
+   await dialog.getByRole('button',{name:'BFS',exact:true}).click();await last();
+   await dialog.getByText('A → B → C → D → E → F',{exact:true}).waitFor();
+   await lab.screenshot({path:'test-results/algorithm-bfs-'+width+'.png',fullPage:true});
+   await dialog.getByRole('button',{name:'DFS',exact:true}).click();await last();
+   await dialog.getByText('A → B → D → E → F → C',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'FIFO',exact:true}).click();await last();
+   await dialog.getByText('5 / 7 · 71.4%',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'LRU',exact:true}).click();await last();
+   await dialog.getByText('6 / 7 · 85.7%',{exact:true}).waitFor();
+   await lab.screenshot({path:'test-results/algorithm-lru-'+width+'.png',fullPage:true});
+   await dialog.getByLabel('页面访问序列',{exact:true}).fill('abc');
+   await dialog.getByRole('alert').waitFor();
+   await lab.keyboard.press('Escape');
+   await dialog.waitFor({state:'hidden'});assert.deepEqual(errors,[]);
+   console.log('Algorithm lab: quicksort, BFS/DFS, FIFO/LRU, validation and responsive dialog passed '+width);
+  }finally{await lab.close()}
+ }
+
  const branching=await browser.newPage({viewport:{width:1440,height:900}});
  try{
   let requests=0;
