@@ -40,10 +40,24 @@ try{
   await card.locator('.question-options>button').first().click();
   await card.getByRole('button',{name:'提交答案',exact:true}).click();
   await card.getByText('回答错误，参考答案 D',{exact:true}).waitFor();
+  await page.evaluate(()=>localStorage.setItem('everflow-408-zhenti-wall-v1',JSON.stringify({'2026-8':{note:'保留我的笔记',attempts:3,correctCount:2,status:'fuzzy',favorite:false}})));
+  page.once('dialog',d=>d.accept());
+  await card.getByRole('button',{name:'同步本次答题至408',exact:true}).click();
+  await card.getByRole('button',{name:'已同步至408',exact:true}).waitFor();
+  await card.getByRole('button',{name:'收藏',exact:true}).click();
+  await card.getByRole('button',{name:'已收藏',exact:true}).waitFor();
+  const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('everflow-408-zhenti-wall-v1'))['2026-8']);
+  assert.equal(record.note,'保留我的笔记');assert.equal(record.status,'fuzzy');assert.equal(record.attempts,4);assert.equal(record.correctCount,2);assert.equal(record.correct,false);assert.equal(record.favorite,true);
+
   await card.getByRole('button',{name:'重新作答',exact:true}).click();
   await card.locator('.question-options>button').nth(3).click();
   await card.getByRole('button',{name:'提交答案',exact:true}).click();
   await card.getByText('回答正确',{exact:true}).waitFor();
+  await card.getByText('本地练习 2 次',{exact:true}).waitFor();
+  const stillWrong=await page.evaluate(()=>JSON.parse(localStorage.getItem('everflow-408-zhenti-wall-v1'))['2026-8']);
+  assert.equal(stillWrong.correct,false,'unsynced retry must not alter study record');
+  assert.equal(stillWrong.attempts,4);
+
 
   const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,composer:document.querySelector('.composer').getBoundingClientRect().toJSON()}));
   assert(layout.scroll<=layout.width+1,'horizontal overflow at '+width);
