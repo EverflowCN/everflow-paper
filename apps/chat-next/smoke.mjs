@@ -24,6 +24,26 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ const motionPage=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ try{
+  await motionPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'Motion 测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await motionPage.goto(origin+'/chat-next/');
+  const modes=motionPage.getByRole('group',{name:'学习模式'});await modes.locator('.motion-selection').waitFor();await modes.getByRole('button',{name:'题库检索'}).click();assert.equal(await modes.getByRole('button',{name:'题库检索'}).getAttribute('aria-pressed'),'true');const scopes=motionPage.getByRole('group',{name:'题库范围'});await scopes.locator('.motion-selection').waitFor();const math=scopes.getByRole('button',{name:'数学二',exact:true});await math.click();assert.equal(await math.getAttribute('aria-pressed'),'true');await motionPage.setViewportSize({width:390,height:844});await motionPage.waitForFunction(()=>{const group=document.querySelector('.scope-buttons'),s=group?.querySelector('.motion-selection'),b=group?.querySelector('button[aria-pressed=true]');if(!s||!b)return false;const x=s.getBoundingClientRect(),y=b.getBoundingClientRect();return ['x','y','width','height'].every(k=>Math.abs(x[k]-y[k])<1)});await motionPage.screenshot({path:'test-results/motion-scope-mobile.png'});await motionPage.setViewportSize({width:1280,height:900});await modes.getByRole('button',{name:'直接问 AI'}).click();
+  assert.equal(await modes.locator('.motion-selection').evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+  await motionPage.getByRole('button',{name:'收起侧栏'}).click();assert.equal(await motionPage.locator('.motion-side-rail').getAttribute('inert'),'');assert.equal(await motionPage.locator('.motion-side-rail').evaluate(e=>e.getBoundingClientRect().width),0);
+  await motionPage.getByRole('button',{name:'展开侧栏'}).click();assert.equal(await motionPage.locator('.motion-side-rail').getAttribute('aria-hidden'),'false');
+  let release;const wait=new Promise(r=>release=r);await motionPage.route('**/v1/chat/completions',async route=>{await wait;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'真实响应测试'}}]})})});
+  await motionPage.getByRole('textbox',{name:'输入问题'}).fill('解释特征值');await motionPage.getByRole('button',{name:'发送',exact:true}).click();
+  try{await motionPage.getByText('等待模型回复…',{exact:true}).waitFor();assert.equal(await motionPage.locator('.reply-status svg').evaluate(e=>getComputedStyle(e).animationName),'none')}finally{release()}
+  await motionPage.getByText('真实响应测试',{exact:true}).waitFor();
+  const pet=motionPage.getByLabel('Evera 宠物',{exact:true});await motionPage.waitForFunction(()=>document.querySelector('.pet-dock')?.dataset.petState==='done');await pet.locator('.grokbot-dock-face svg').waitFor();await motionPage.waitForFunction(()=>Array.from(document.querySelectorAll('.grokbot-dock-face svg > g path')).some(p=>Boolean(p.getAttribute('d'))));await pet.getByRole('button',{name:'打开宠物面板'}).click();await pet.getByRole('button',{name:'外观设置',exact:true}).click();const settings=motionPage.getByRole('dialog',{name:'GrokBot 外观设置'});await settings.waitFor();await settings.getByRole('button',{name:'活力红',exact:true}).click();assert.equal(await settings.getByRole('button',{name:'活力红',exact:true}).getAttribute('aria-pressed'),'true');await settings.getByRole('button',{name:'圆角方',exact:true}).click();await settings.getByRole('button',{name:'眼镜',exact:true}).click();await settings.getByRole('button',{name:'关闭外观设置'}).click();await settings.waitFor({state:'hidden'});await pet.getByRole('button',{name:'悬浮并拖动'}).click();const floating=pet.locator('[data-grokbot-floating]');await floating.waitFor({state:'attached'});const body=floating.getByRole('button',{name:'GrokBot：就绪',exact:true});const petBox=await body.boundingBox();await motionPage.mouse.move(petBox.x+25,petBox.y+25);await motionPage.mouse.down();await motionPage.mouse.move(petBox.x-65,petBox.y-45,{steps:8});await motionPage.mouse.up();const moved=await body.boundingBox();assert(moved.x<petBox.x-30);await body.click({button:'right'});await floating.getByRole('button',{name:'活力红',exact:true}).waitFor();await motionPage.keyboard.press('Escape');await pet.getByRole('button',{name:'停靠宠物'}).click();await pet.getByRole('button',{name:'打开宠物面板'}).click();await pet.getByRole('button',{name:'隐藏宠物'}).click();await pet.getByRole('button',{name:'显示宠物'}).click();await pet.locator('.pet-trigger').waitFor();assert.equal(await motionPage.locator('.reply-status').count(),0);
+  await motionPage.evaluate(()=>{window.__motionCopied='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__motionCopied=text}}})});
+  const replyCopy=motionPage.locator('.message.assistant').last().getByRole('button',{name:'复制',exact:true});await replyCopy.click();await motionPage.waitForFunction(()=>document.querySelector('.message.assistant .motion-copy')?.dataset.copyState==='done');assert.equal(await motionPage.evaluate(()=>window.__motionCopied),'真实响应测试');
+  await motionPage.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('denied')}}}));await replyCopy.click();await motionPage.waitForFunction(()=>document.querySelector('.message.assistant .motion-copy')?.dataset.copyState==='error');
+  await motionPage.screenshot({path:'test-results/motion-desktop.png'});
+ }finally{await motionPage.close()}
+
+
  const budgetPage=await browser.newPage({viewport:{width:1280,height:900}});
  try{
   await budgetPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'上下文测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
@@ -44,6 +64,8 @@ try{
  assert.equal(parseWidget(JSON.stringify(ganttSpec)).tasks.length,2);assert.equal(parseWidget(JSON.stringify(graphSpec)).edges.length,3);
  assert.equal(parseWidget(JSON.stringify({...ganttSpec,tasks:[{label:'无效',start:365,duration:2}]})),null);
  assert.equal(parseWidget(JSON.stringify({...graphSpec,edges:[{from:'start',to:'missing'}]})),null);
+ const mindmapSpec={version:1,type:'mindmap',title:'计算机网络知识图',nodes:[{id:'root',label:'计算机网络',layer:0},{id:'a',label:'传输层',layer:1},{id:'b',label:'网络层',layer:1},{id:'c',label:'TCP',layer:2}],edges:[{from:'root',to:'a'},{from:'root',to:'b'},{from:'a',to:'c'}]};
+ assert.equal(parseWidget(JSON.stringify(mindmapSpec)).nodes.length,4);assert.equal(parseWidget(JSON.stringify({...mindmapSpec,edges:[{from:'root',to:'a'},{from:'root',to:'b'},{from:'b',to:'a'}]})),null);
  const richPage=await browser.newPage({viewport:{width:1100,height:850}});
  try{
   await richPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'渲染测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
@@ -54,12 +76,15 @@ try{
   const quiz=richPage.getByLabel('极限题卡校验');await quiz.locator('.widget-math .katex').first().waitFor();assert.equal(await quiz.locator('.widget-option .katex').count(),4);
   await quiz.locator('.widget-option').first().click();await quiz.getByRole('button',{name:'提交答案'}).click();await quiz.getByText('回答正确。',{exact:true}).waitFor();assert(await quiz.locator('[role=status] .katex').count()>0);
   await richPage.getByLabel('甘特图',{exact:true}).getByRole('button',{name:'数学二，开始 0，工期 4天'}).click();await richPage.getByText('数学二：开始 0，结束 4，完成 25%',{exact:true}).waitFor();
-  await richPage.getByLabel('分支流程图',{exact:true}).getByRole('button',{name:'节点为空？'}).click();assert.equal(await richPage.locator('.widget-graph-scroll [role=status]').textContent(),'节点为空？');
+  const gantt=richPage.getByLabel('甘特图',{exact:true});await gantt.getByRole('spinbutton',{name:'完成百分比'}).fill('60');await gantt.getByText('数学二：开始 0，结束 4，完成 60%',{exact:true}).waitFor();await gantt.getByRole('button',{name:'恢复原排期'}).click();await gantt.getByText('数学二：开始 0，结束 4，完成 25%',{exact:true}).waitFor();
+  await richPage.getByLabel('分支流程图',{exact:true}).getByRole('button',{name:'节点为空？'}).click();assert.equal(await richPage.locator('.widget-graph-scroll [role=status]').textContent(),'节点为空？');const graph=richPage.getByRole('region',{name:'二叉树判定'});await graph.getByRole('button',{name:'放大画布'}).click();await graph.getByText('125%',{exact:true}).waitFor();await graph.getByRole('button',{name:'重置缩放'}).click();await graph.getByText('100%',{exact:true}).waitFor();
   await richPage.getByRole('button',{name:'网页预览',exact:true}).click();const iframe=richPage.locator('iframe[title="隔离 HTML 网页预览"]');assert.equal(await iframe.getAttribute('sandbox'),'');await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').getByRole('heading',{name:'独立网页测试'}).waitFor();
   assert.equal(await richPage.evaluate(()=>window.PREVIEW_RAN),undefined);assert.equal(external,0);
   assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('script').count(),0);
   assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('a').getAttribute('href'),null);
   await richPage.screenshot({path:'test-results/rich-rendering.png'});
+  await richPage.unroute('**/v1/chat/completions');await richPage.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:richFence+'evera-ui\n'+JSON.stringify(mindmapSpec)+'\n'+richFence}}]})}));
+  await richPage.setViewportSize({width:390,height:900});await richPage.getByRole('button',{name:'展开侧栏'}).waitFor();assert.equal(await richPage.locator('.motion-side-rail').getAttribute('aria-hidden'),'true');await richPage.getByRole('textbox',{name:'输入问题'}).fill('生成计算机网络思维导图');await richPage.getByRole('button',{name:'发送',exact:true}).click();const mind=richPage.getByRole('region',{name:'计算机网络知识图'});await mind.getByLabel('思维导图',{exact:true}).waitFor();await mind.getByRole('button',{name:'TCP',exact:true}).click();await mind.locator('[aria-label="TCP"][aria-pressed="true"]').waitFor();await mind.getByRole('button',{name:'放大画布'}).click();await mind.getByText('125%',{exact:true}).waitFor();await mind.getByRole('button',{name:'全屏查看画布'}).click();const canvas=richPage.getByRole('dialog',{name:'计算机网络知识图 · 全屏工作台'});await canvas.waitFor();await canvas.getByText('125%',{exact:true}).waitFor();await canvas.locator('[aria-label="TCP"][aria-pressed="true"]').waitFor();await canvas.getByRole('button',{name:'放大画布'}).click();await canvas.getByText('150%',{exact:true}).waitFor();await richPage.keyboard.press('Escape');await canvas.waitFor({state:'hidden'});await mind.getByText('150%',{exact:true}).waitFor();await mind.getByRole('button',{name:'全屏查看画布'}).focus();assert(await richPage.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));await richPage.screenshot({path:'test-results/mindmap-390.png'});
  }finally{await richPage.close()}
  console.log('Rich rendering: KaTeX quiz, native graph and Gantt, sandboxed static HTML passed');
 
@@ -605,7 +630,8 @@ try{
   await smart.getByRole('button',{name:'发送',exact:true}).click();
   await smart.getByText(/智能解析测试通过/).waitFor({timeout:30000});
   assert.equal(paidCalls,1);
-  console.log('Smart routing: local search, no-match without API fallback, and explicit solve passed');
+  const sourceCard=smart.getByRole('region',{name:'本地资料引用'});await sourceCard.waitFor();const sourceToggle=sourceCard.getByRole('button',{name:/本地题库引用/});assert.equal(await sourceToggle.getAttribute('aria-expanded'),'false');await sourceToggle.click();await sourceCard.locator('.source-row').first().waitFor();assert.equal(await sourceCard.locator('.source-row').count(),1);assert((await sourceCard.locator('.source-row').innerText()).includes('2026'));assert.equal(await sourceCard.locator('.source-row a').count(),1);await sourceToggle.click();assert.equal(await sourceCard.locator('.source-content').count(),0);assert.equal(paidCalls,1);
+  console.log('Smart routing: local search, no-match without API fallback, explicit solve and collapsible source preview passed');
   await smart.getByRole('button',{name:'新对话',exact:true}).click();
   await smart.getByRole('button',{name:'开始408错题专项',exact:true}).click();
   assert.equal(await input.inputValue(),'开始408错题专项训练');
@@ -647,10 +673,10 @@ try{
   await page.getByRole('button',{name:'发送',exact:true}).click();
   await page.getByText(/检索到 \d+ 道题/).first().waitFor({timeout:30000});
   const card=page.locator('.question-card').first();await card.waitFor();
-  assert.equal(await card.locator('.question-options>button').count(),4);
+  assert.equal(await card.locator('.question-options>button').count(),4);assert.equal(await card.getAttribute('data-state'),'idle');assert.equal(await card.getByRole('button',{name:'提交答案',exact:true}).isEnabled(),false);
   await card.locator('.question-options>button').first().click();
   await card.getByRole('button',{name:'提交答案',exact:true}).click();
-  await card.getByText('回答错误，参考答案 D',{exact:true}).waitFor();
+  await card.getByText('回答错误，参考答案 D',{exact:true}).waitFor();assert.equal(await card.getAttribute('data-state'),'wrong');assert.equal(await card.locator('.question-options>button[data-result=correct]').count(),1);assert.equal(await card.locator('.question-options>button[data-result=wrong]').count(),1);const analysisToggle=card.getByRole('button',{name:'参考解析',exact:true});if(await analysisToggle.count()){await analysisToggle.click();assert.equal(await analysisToggle.getAttribute('aria-expanded'),'false');assert.equal(await card.locator('.question-explanation').count(),0);await analysisToggle.click();await card.locator('.question-explanation').waitFor()}
   await page.evaluate(()=>localStorage.setItem('everflow-408-zhenti-wall-v1',JSON.stringify({'2026-8':{note:'保留我的笔记',attempts:3,correctCount:2,status:'fuzzy',favorite:false}})));
   page.once('dialog',d=>d.accept());
   await card.getByRole('button',{name:'同步本次答题至408',exact:true}).click();
