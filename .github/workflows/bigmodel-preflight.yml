@@ -1,0 +1,45 @@
+name: BigModel browser connectivity probe
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/bigmodel-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Unauthenticated CORS preflight
+        shell: bash
+        run: |
+          set -u
+          url='https://open.bigmodel.cn/api/paas/v4/chat/completions'
+          if curl --silent --show-error --connect-timeout 8 --max-time 20 \
+            --request OPTIONS "$url" \
+            --header 'Origin: https://evera.top' \
+            --header 'Access-Control-Request-Method: POST' \
+            --header 'Access-Control-Request-Headers: authorization,content-type' \
+            --dump-header cors-headers.txt --output /dev/null; then
+            grep -iE '^HTTP/|^access-control-allow-|^vary:' cors-headers.txt || true
+            python3 - <<'PY'
+          import re
+          raw=open('cors-headers.txt').read()
+          statuses=re.findall(r'^HTTP/[^ ]+ (\d+)',raw,re.M)
+          h={}
+          for line in raw.splitlines():
+              if line.startswith('HTTP/'): h={}
+              elif ':' in line:
+                  k,v=line.split(':',1)
+                  h[k.lower()]=v.strip().lower()
+          origin=h.get('access-control-allow-origin','')
+          headers={v.strip() for v in h.get('access-control-allow-headers','').split(',')}
+          methods={v.strip() for v in h.get('access-control-allow-methods','').split(',')}
+          ok=bool(statuses and statuses[-1].startswith('2') and origin in ('https://evera.top','*') and 'authorization' in headers and ('content-type' in headers or '*' in headers) and ('post' in methods or '*' in methods))
+          print('Preflight result:', 'allows Evera authorization and JSON POST' if ok else 'not sufficient for direct browser requests')
+          print('Note: actual API responses must also include CORS headers; no API key or model call used.')
+          PY
+          else
+            echo 'Probe inconclusive: DNS, TLS, or network failed.'
+          fi
