@@ -42,9 +42,6 @@ export function resolveStudyRequest({mode,scope='all',query='',previousQuery='',
  if(!hasImage&&mode!=='chat'&&scope!=='targeted'&&personal){
   const reviewScope=math&&!computer?'math2':computer&&!math?'408':scope==='math2'||scope==='408'?scope:'all';
   if(analysis||mode==='solve')return {mode:'review-ai',scope:reviewScope,query:text};
-  if(/错题/.test(text)&&!math&&(computer||scope==='wrong')&&!/统计|多少|几道|数量|正确率|学习记录|学习进度/.test(text)){
-   return {mode:'search',scope:'wrong',query:text};
-  }
   return {mode:'review',scope:reviewScope,query:text};
  }
  const resolved=resolveStudyIntent({mode,scope,query:text,hasImage});
