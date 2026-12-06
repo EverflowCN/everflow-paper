@@ -34,9 +34,16 @@ export function parseWidget(raw){
   if(!array(p.tasks,1,24)||!p.tasks.every(t=>t&&str(t.label,80)&&Number.isInteger(t.start)&&num(t.start,0,365)&&Number.isInteger(t.duration)&&num(t.duration,1,366)&&t.start+t.duration<=366&&num(t.progress??0,0,100)))return null;
   return {...head,tasks:p.tasks.map(t=>({label:t.label,start:t.start,duration:t.duration,progress:t.progress??0})),unit:str(p.unit,12)||'天'};
  }
+ case 'mindmap':
  case 'graph':{
   if(!array(p.nodes,2,24)||!p.nodes.every(n=>n&&str(n.id,24)&&/^[a-zA-Z0-9_-]+$/.test(n.id)&&str(n.label,80)&&Number.isInteger(n.layer)&&num(n.layer,0,9)))return null;
   const ids=new Set(p.nodes.map(n=>n.id));if(ids.size!==p.nodes.length||!array(p.edges,1,40)||!p.edges.every(e=>e&&ids.has(e.from)&&ids.has(e.to)&&e.from!==e.to))return null;
+  if(p.type==='mindmap'){
+   const roots=p.nodes.filter(n=>n.layer===0),byId=new Map(p.nodes.map(n=>[n.id,n])),incoming=new Map(p.nodes.map(n=>[n.id,0]));
+   if(roots.length!==1||p.edges.length!==p.nodes.length-1)return null;
+   for(const e of p.edges){if(byId.get(e.to).layer!==byId.get(e.from).layer+1)return null;incoming.set(e.to,incoming.get(e.to)+1)}
+   if(p.nodes.some(n=>incoming.get(n.id)!==(n.layer===0?0:1)))return null;
+  }
   return {...head,nodes:p.nodes.map(n=>({id:n.id,label:n.label,layer:n.layer,kind:['decision','terminal'].includes(n.kind)?n.kind:'process'})),edges:p.edges.map(e=>({from:e.from,to:e.to,label:str(e.label,30)||''}))};
  }
  case 'flow':
@@ -62,4 +69,4 @@ export function cacheMapping(address,blockBytes,sets){
  if(![address,blockBytes,sets].every(Number.isSafeInteger)||address<0||address>=2**32||blockBytes<1||sets<1||blockBytes>65536||sets>65536||!Number.isInteger(Math.log2(blockBytes))||!Number.isInteger(Math.log2(sets)))return null;
  const block=Math.floor(address/blockBytes);return {offset:address%blockBytes,set:block%sets,tag:Math.floor(block/sets),offsetBits:Math.log2(blockBytes),indexBits:Math.log2(sets)};
 }
-export const WIDGET_PROMPT='当用户明确需要交互演示、可视化、答题或计算工具时，可以在解释正文后输出独立的 fenced code block（语言 evera-ui），内容为一个合法 JSON 对象，version:1,title:string,type:组件类型。每条回答最多3个组件；不要宣称访问额外数据。若用户要求HTML网页或更自由的静态图表，可输出完整的html代码围栏（包含内联CSS和SVG，不使用外部资源、脚本或表单）；前端提供隔离式静态网页预览。类型及字段：function {coefficients:[常数项,一次项,二次项...最多5项],domain:[min,max]}；algorithm {algorithm:"quicksort"|"bfs"|"dfs"|"FIFO"|"LRU",values:[整数],capacity:2至5,start:"A"}（BFS/DFS使用固定示例图）；calculator {calculator:"subnet"|"cache"|"binary"}；quiz {stem,options:[字符串],answer:从0开始的正确选项索引,explanation}（AI生成题，非真题）；chart {items:[{label,value:非负数}],unit}；flow {steps:[字符串]}；graph {nodes:[{id:英文唯一标识,label,layer:0至9的层级,kind:"process"|"decision"|"terminal"}],edges:[{from:节点id,to:节点id,label:分支文字}]}，分支流程图使用graph；gantt {tasks:[{label,start:从0开始的整数偏移,duration:正整数工期,progress:0至100}],unit:"天"}，排期与甘特图优先使用gantt；checklist {tasks:[字符串]}；lab {inputs:[{label,min,max,value}],outputs:[{label,coefficients:[每个输入的线性系数],constant}]}。不要在 JSON 内嵌脚本或链接；使用真实来源或注明示例。不能支持的交互用普通解释，不伪造功能。';
+export const WIDGET_PROMPT='当用户明确需要交互演示、可视化、答题或计算工具时，可以在解释正文后输出独立的 fenced code block（语言 evera-ui），内容为一个合法 JSON 对象，version:1,title:string,type:组件类型。每条回答最多3个组件；不要宣称访问额外数据。若用户要求HTML网页或更自由的静态图表，可输出完整的html代码围栏（包含内联CSS和SVG，不使用外部资源、脚本或表单）；前端提供隔离式静态网页预览。类型及字段：function {coefficients:[常数项,一次项,二次项...最多5项],domain:[min,max]}；algorithm {algorithm:"quicksort"|"bfs"|"dfs"|"FIFO"|"LRU",values:[整数],capacity:2至5,start:"A"}（BFS/DFS使用固定示例图）；calculator {calculator:"subnet"|"cache"|"binary"}；quiz {stem,options:[字符串],answer:从0开始的正确选项索引,explanation}（AI生成题，非真题）；chart {items:[{label,value:非负数}],unit}；flow {steps:[字符串]}；graph {nodes:[{id:英文唯一标识,label,layer:0至9的层级,kind:"process"|"decision"|"terminal"}],edges:[{from:节点id,to:节点id,label:分支文字}]}，分支流程图使用graph；mindmap 使用与graph相同的nodes和edges字段，但必须只有一个layer=0的根节点，每个非根节点只能有一个父节点，边从上一层指向下一层；思维导图优先使用mindmap。gantt {tasks:[{label,start:从0开始的整数偏移,duration:正整数工期,progress:0至100}],unit:"天"}，排期与甘特图优先使用gantt；checklist {tasks:[字符串]}；lab {inputs:[{label,min,max,value}],outputs:[{label,coefficients:[每个输入的线性系数],constant}]}。不要在 JSON 内嵌脚本或链接；使用真实来源或注明示例。不能支持的交互用普通解释，不伪造功能。';
