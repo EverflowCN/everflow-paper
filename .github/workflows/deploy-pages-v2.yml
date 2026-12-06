@@ -347,9 +347,9 @@ jobs:
           if (
             set -euo pipefail
             git init .galaxy-source &&
-            git -C .galaxy-source fetch --depth=1 https://github.com/EverflowCN/galaxy-explorer.git a50b9c50fde9a76b1f7e9ccc73068b473f931b47 &&
+            git -C .galaxy-source fetch --depth=1 https://github.com/EverflowCN/galaxy-explorer.git 470e1a0eb015a40adc97db3bbc100a1d55fb635b &&
             git -C .galaxy-source checkout --detach FETCH_HEAD &&
-            test "$(git -C .galaxy-source rev-parse HEAD)" = "a50b9c50fde9a76b1f7e9ccc73068b473f931b47" &&
+            test "$(git -C .galaxy-source rev-parse HEAD)" = "470e1a0eb015a40adc97db3bbc100a1d55fb635b" &&
             (cd .galaxy-source && node .github/scripts/validate.mjs && node test/journey-test.mjs) &&
             node scripts/prepare-galaxy-preview.mjs .galaxy-source site/galaxy
           ); then
@@ -358,6 +358,27 @@ jobs:
             rm -rf site/galaxy/runtime
             echo "::warning::Galaxy preview unavailable; existing site deployment continues."
           fi
+
+      - name: Verify Galaxy preview browser flow
+        if: ${{ hashFiles('site/galaxy/runtime/scene.txt') != '' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .galaxy-browser
+          npm install --prefix .galaxy-browser --no-audit --no-fund --no-save playwright@1.56.1
+          .galaxy-browser/node_modules/.bin/playwright install --with-deps chromium
+          node scripts/test-galaxy-preview.mjs
+
+      - name: Upload Galaxy preview diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-preview-browser
+          path: .galaxy-results
+          if-no-files-found: ignore
+          include-hidden-files: true
 
       - name: Verify site
         shell: bash
