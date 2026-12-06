@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 const roots={dist:resolve('dist'),site:resolve('../../site')};
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.woff':'font/woff'};
@@ -10,10 +10,12 @@ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const origin='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
+ await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
  for(const width of [1440,820,390]){
   const page=await browser.newPage({viewport:{width,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
   await page.goto(origin+'/chat-next/');await page.getByRole('heading',{name:'今天，想弄懂什么？'}).waitFor();
   const input=page.getByRole('textbox',{name:'输入问题'});await input.fill('2026年408第8题');
   await page.getByRole('combobox',{name:'学习模式'}).selectOption('search');
@@ -23,6 +25,8 @@ try{
   assert(layout.scroll<=layout.width+1,'horizontal overflow at '+width);
   assert(layout.composer.left>=0&&layout.composer.right<=width+1,'composer overflow at '+width);
   assert.deepEqual(errors,[],'browser errors at '+width);
-  await page.close();console.log('Browser smoke passed:',width);
+  await page.screenshot({path:'test-results/chat-'+width+'.png',fullPage:true});
+  console.log('Browser smoke passed:',width);
+  }catch(e){await page.screenshot({path:'test-results/failure-'+width+'.png',fullPage:true}).catch(()=>{});console.error('Browser failure:',width,errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
  }
 }finally{await browser?.close();server.close()}
