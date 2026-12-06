@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "dev": "vite --host 127.0.0.1"
+    "build": "npm run build:diagram && vite build",
+    "dev": "npm run build:diagram && vite --host 127.0.0.1",
+    "build:diagram": "node scripts/build-diagram.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "0.15.38",
@@ -16,7 +17,8 @@
     "remark-math": "6.0.0",
     "rehype-katex": "7.0.1",
     "katex": "0.19.1",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "mermaid": "12.4.1"
   },
   "devDependencies": {
     "vite": "7.3.8"
