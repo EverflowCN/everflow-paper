@@ -30,6 +30,19 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ // Verify actual chrome geometry, no horizontal overflow and touch-safe pet docking.
+ for(const [width,height,touch,label] of [[1440,900,false,'desktop'],[1180,820,true,'tablet-landscape'],[820,1180,true,'tablet-portrait'],[390,844,true,'phone'],[320,650,true,'phone-small']]){
+  const p=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch,reducedMotion:'reduce'});
+  try{
+   await p.addInitScript(()=>localStorage.setItem('evera-ui-pet-v1',JSON.stringify({enabled:true,floating:true})));
+   await p.goto(origin+'/chat-next/');await p.getByRole('textbox',{name:'输入问题'}).waitFor();
+   await p.getByRole('textbox',{name:'输入问题'}).fill('三端排版检查');
+   const bounds=await p.evaluate(()=>{const v=innerWidth,h=innerHeight,rect=s=>document.querySelector(s)?.getBoundingClientRect(),send=rect('.composer .send'),top=rect('.top .right'),composer=rect('.composer'),mode=rect('.mode-buttons');return {v,h,overflow:document.documentElement.scrollWidth>v+1,top:top.right<=v+1,send:send.right<=v+1&&send.bottom<=h+1&&send.left>=0,composer:composer.left>=0&&composer.right<=v+1,mode:mode.left>=0&&mode.right<=v+1,floating:!!document.querySelector('[data-grokbot-floating]')}});
+   assert(!bounds.overflow&&bounds.top&&bounds.send&&bounds.composer&&bounds.mode,JSON.stringify({label,bounds}));if(touch)assert.equal(bounds.floating,false);
+   await p.screenshot({path:'test-results/responsive-'+label+'.png'});
+  }finally{await p.close()}
+ }
+ console.log('Desktop/tablet/phone geometry and touch docking passed');
  const motionPage=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
  try{
   await motionPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'Motion 测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
