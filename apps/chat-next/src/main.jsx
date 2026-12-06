@@ -16,6 +16,7 @@ import {resolveStudyIntent} from './intent.js';
 import {snapshotMessage,snapshotRepository,restoreRepository} from './branch-history.js';
 import AlgorithmLab from './AlgorithmLab.jsx';
 import StudyDashboard from './StudyDashboard.jsx';
+import {normalizeMathMarkdown,remarkStandaloneMath} from './math-markdown.js';
 import './style.css';
 
 const PK='evera-chat-next-profiles-v1',HK='evera-chat-next-threads-v1';
@@ -26,7 +27,7 @@ const oldProfiles=read('evera-chat-profiles-v1',{});const legacy=read('evera-cha
 const initialProfiles=read(PK,null)||{active:oldProfiles.active||'default',profiles:(oldProfiles.profiles?.length?oldProfiles.profiles:[{...defaultProfile,...legacy}]).map(p=>({...p,key:p.remember?p.key||'':''}))};
 const persistedThreads=read(HK,[]);const initialThreads=Array.isArray(persistedThreads)?persistedThreads:[];
 function iconButton(Icon,label,click){return <button className="icon" title={label} aria-label={label} onClick={click}><Icon size={19}/></button>}
-function Markdown({text}){return <ReactMarkdown remarkPlugins={[remarkGfm,remarkMath]} rehypePlugins={[rehypeKatex]} components={{img:({alt})=><span className="muted">[图片：{alt||"未加载外部图片"}]</span>}}>{text}</ReactMarkdown>}
+function Markdown({text}){return <ReactMarkdown remarkPlugins={[remarkGfm,remarkMath,remarkStandaloneMath]} rehypePlugins={[[rehypeKatex,{strict:'ignore',trust:false}]]} components={{img:({alt})=><span className="muted">[图片：{alt||"未加载外部图片"}]</span>}}>{normalizeMathMarkdown(text)}</ReactMarkdown>}
 function ImagePreview({part}){return safeImage(part.image)?<img className="chat-image" src={part.image} alt={part.filename||'题目图片'}/>:null}
 function ImageAdapter(){const adapter=new SimpleImageAttachmentAdapter();return {accept:IMAGE_ACCEPT,add:async({file})=>{if(!IMAGE_ACCEPT.split(',').includes(file.type)||file.size>MAX_IMAGE_BYTES)throw Error('仅支持 PNG、JPEG、WebP、GIF，单张不超过 4 MB');return adapter.add({file})},remove:a=>adapter.remove(a),send:(a,o)=>adapter.send(a,o)}}
 function AttachmentThumb({attachment,removable}){const [url,setUrl]=useState('');const file=attachment.file;useEffect(()=>{if(!file)return;const src=URL.createObjectURL(file);setUrl(src);return()=>URL.revokeObjectURL(src)},[file]);const part=attachment.content?.find(p=>p.type==='image'&&safeImage(p.image));const src=part?.image||url;return <AttachmentPrimitive.Root className="attachment-thumb">{src&&<img src={src} alt={attachment.name||'图片'}/>}<span>{attachment.name}</span>{removable&&<AttachmentPrimitive.Remove className="attachment-remove" aria-label={'移除图片 '+attachment.name}><X size={14}/></AttachmentPrimitive.Remove>}</AttachmentPrimitive.Root>}
