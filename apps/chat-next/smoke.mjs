@@ -35,6 +35,16 @@ try{
   assert.equal(await page.getByRole('group',{name:'题库范围'}).getByRole('button',{name:'408',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'发送',exact:true}).click();
   await page.getByText(/检索到 \d+ 道题/).first().waitFor({timeout:30000});
+  const card=page.locator('.question-card').first();await card.waitFor();
+  assert.equal(await card.locator('.question-options>button').count(),4);
+  await card.locator('.question-options>button').first().click();
+  await card.getByRole('button',{name:'提交答案',exact:true}).click();
+  await card.getByText('回答错误，参考答案 D',{exact:true}).waitFor();
+  await card.getByRole('button',{name:'重新作答',exact:true}).click();
+  await card.locator('.question-options>button').nth(3).click();
+  await card.getByRole('button',{name:'提交答案',exact:true}).click();
+  await card.getByText('回答正确',{exact:true}).waitFor();
+
   const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,composer:document.querySelector('.composer').getBoundingClientRect().toJSON()}));
   assert(layout.scroll<=layout.width+1,'horizontal overflow at '+width);
   assert(layout.composer.left>=0&&layout.composer.right<=width+1,'composer overflow at '+width);
