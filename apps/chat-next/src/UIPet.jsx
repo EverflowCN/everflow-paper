@@ -1,9 +1,10 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {Bot,Move,Pin,EyeOff,Eye,RotateCcw} from 'lucide-react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {Bot,Move,EyeOff} from 'lucide-react';
+import {PetView,GrokbotFigure,EXPR_DATA,PetSettingsPage,useAppearance} from './vendor/grokbot/pet.tsx';
+import license from './vendor/grokbot/LICENSE?raw';
+import notices from './vendor/grokbot/THIRD_PARTY_NOTICES.md?raw';
 const KEY='evera-ui-pet-v1';
-const initial={enabled:true,floating:false,x:null,y:null};
-function read(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(!v||typeof v!=='object')return initial;return {enabled:v.enabled!==false,floating:v.floating===true,x:Number.isFinite(v.x)?v.x:null,y:Number.isFinite(v.y)?v.y:null}}catch{return initial}}
-function clamp(x,y){return {x:Math.max(8,Math.min(window.innerWidth-64,x??window.innerWidth-80)),y:Math.max(64,Math.min(window.innerHeight-64,y??88))}}
+function read(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');return {enabled:v?.enabled!==false,floating:v?.floating===true}}catch{return {enabled:true,floating:false}}}
 function stateOf(running,messages){
  const last=messages.at(-1),parts=last?.role==='assistant'?last.content||[]:[];
  const usage=parts.find(p=>p.type==='data'&&p.name==='evera-request-usage')?.data;
@@ -13,26 +14,35 @@ function stateOf(running,messages){
  if(last?.role==='assistant'&&last.status?.type==='complete')return {state:'done',label:'本轮已完成',usage};
  return {state:'idle',label:'准备就绪',usage};
 }
-function Face({state}){
- const busy=['waiting','thinking','working','writing'].includes(state);
- return <svg viewBox="0 0 64 64" className="pet-face" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="var(--pet-body)" stroke="var(--pet-edge)" strokeWidth="1.5"/><path d="M18 19 Q32 9 46 19" stroke="white" strokeOpacity=".28" strokeWidth="2.5" fill="none" strokeLinecap="round"/><g className="pet-eyes" stroke="var(--pet-ink)" strokeWidth="3.4" strokeLinecap="round" fill="none">{state==='done'?<><path d="M19 29 Q23 23 27 29"/><path d="M37 29 Q41 23 45 29"/></>:state==='error'?<><path d="M19 24 L26 31 M26 24 L19 31"/><path d="M38 24 L45 31 M45 24 L38 31"/></>:<><ellipse cx="23" cy="27" rx="2.1" ry="4.4" fill="var(--pet-ink)" stroke="none"/><ellipse cx="41" cy="27" rx="2.1" ry="4.4" fill="var(--pet-ink)" stroke="none"/></>}</g>{busy?<g className="pet-dots" fill="var(--pet-ink)"><circle cx="25" cy="40" r="1.6"/><circle cx="32" cy="40" r="1.6"/><circle cx="39" cy="40" r="1.6"/></g>:<path d={state==='error'?'M26 43 Q32 37 38 43':'M25 38 Q32 46 39 38'} stroke="var(--pet-ink)" strokeWidth="2.5" strokeLinecap="round" fill="none"/>}</svg>
+
+function snapshotOf(running,messages){
+ const {state,label,usage}=stateOf(running,messages),last=messages.at(-1),parts=last?.role==='assistant'?last.content||[]:[],steps=parts.find(p=>p.type==='data'&&p.name==='evera-agent-steps')?.data;
+ const list=Array.isArray(steps)?steps:[],tool=list.find(s=>s.status==='running'),total=usage?.usage?.total;
+ return {running,currentTool:tool?.name||null,step:list.length||null,turn:null,elapsedMs:Number.isFinite(usage?.elapsedMs)?usage.elapsedMs:0,turnCount:messages.filter(m=>m.role==='assistant'&&m.status?.type==='complete').length,hasSession:true,lastUsage:usage?{total:Number.isFinite(total)?total:null}:null,statusLabel:label,failed:state==='error'};
 }
+function makeStore(initial){let snap=initial;const listeners=new Set();return {getSnapshot:()=>snap,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},set(next){if(JSON.stringify(snap)===JSON.stringify(next))return;snap=next;listeners.forEach(fn=>fn())},dispose(){listeners.clear()}}}
+function OriginalFace({state}){const sim=useRef(null),el=useRef(null),appearance=useAppearance();useEffect(()=>{if(!appearance.gazeAlways)return;const move=e=>{const s=sim.current,r=el.current?.getBoundingClientRect();if(!s||!r)return;s.gazeX=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/220))*20;s.gazeY=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/220))*14};window.addEventListener('pointermove',move,{passive:true});return()=>window.removeEventListener('pointermove',move)},[appearance.gazeAlways]);const expression=({idle:'idle',waiting:'listening',thinking:'thinking',working:'working',writing:'working',done:'happy',error:'surprised'})[state]||'idle';return <span ref={el} className="grokbot-dock-face"><GrokbotFigure petState={expression} data={EXPR_DATA} simHolder={sim}/></span>}
 export default function UIPet({running,messages}){
- const [settings,setSettings]=useState(read),[open,setOpen]=useState(false),[wide,setWide]=useState(()=>window.innerWidth>=1100);
- const root=useRef(null),drag=useRef(null),suppress=useRef(false);
- const {state,label,usage}=stateOf(running,messages),floating=settings.enabled&&settings.floating&&wide;
+ const [settings,setSettings]=useState(read),[open,setOpen]=useState(false),[customize,setCustomize]=useState(false),[wide,setWide]=useState(()=>innerWidth>=1100);
+ const root=useRef(null),settingsDialog=useRef(null),settingsTrigger=useRef(null),timers=useRef(new Set());
+ const {state,label,usage}=stateOf(running,messages),floating=settings.enabled&&settings.floating&&wide,appearance=useAppearance();
+ const store=useMemo(()=>makeStore(snapshotOf(running,messages)),[]);
+ useLayoutEffect(()=>store.set(snapshotOf(running,messages)),[store,running,messages]);
+ const ctx=useMemo(()=>({timeout(fn,ms){const id=window.setTimeout(()=>{timers.current.delete(id);fn()},ms);timers.current.add(id);return()=>{clearTimeout(id);timers.current.delete(id)}}}),[]);
+ useEffect(()=>()=>{timers.current.forEach(id=>clearTimeout(id));timers.current.clear();store.dispose()},[store]);
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(settings))}catch{}},[settings]);
- useEffect(()=>{const m=window.matchMedia('(min-width: 1100px)');const resize=()=>{setWide(m.matches);setSettings(s=>({...s,...clamp(s.x,s.y)}))};resize();window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize)},[]);
- useEffect(()=>{if(!open)return;const key=e=>{if(e.key==='Escape')setOpen(false)};const outside=e=>{if(root.current&&!root.current.contains(e.target))setOpen(false)};window.addEventListener('keydown',key);window.addEventListener('pointerdown',outside);return()=>{window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside)}},[open]);
- function pointerDown(e){if(!floating||e.button!==0)return;drag.current={x:e.clientX,y:e.clientY,sx:settings.x,sy:settings.y,moved:false};suppress.current=false;e.currentTarget.setPointerCapture(e.pointerId)}
- function pointerMove(e){const d=drag.current;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.hypot(dx,dy)>5)d.moved=true;if(d.moved){setOpen(false);setSettings(s=>({...s,...clamp(d.sx+dx,d.sy+dy)}))}}
- function pointerUp(){if(drag.current?.moved)suppress.current=true;drag.current=null}
- function toggle(){if(suppress.current){suppress.current=false;return}setOpen(v=>!v)}
+ useEffect(()=>{const m=matchMedia('(min-width: 1100px)'),change=e=>{setWide(e.matches);setOpen(false)};m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
+ useEffect(()=>{if(!open)return;const key=e=>{if(e.key==='Escape')setOpen(false)},outside=e=>{if(root.current&&!root.current.contains(e.target))setOpen(false)};window.addEventListener('keydown',key);window.addEventListener('pointerdown',outside);return()=>{window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside)}},[open]);
+ useEffect(()=>{if(!customize)return;const d=settingsDialog.current;d.showModal();return()=>{if(d.open)d.close()}},[customize]);
+ function closeSettings(){setCustomize(false);requestAnimationFrame(()=>settingsTrigger.current?.focus())}
  const total=usage?.usage?.total;
- return <div className="pet-dock" aria-label="Evera 宠物">
- {(!settings.enabled||floating)&&<button type="button" className="pet-restore" onClick={()=>{setSettings(s=>({...s,enabled:true,floating:false}));setOpen(false)}}><Bot size={15}/>{floating?'停靠宠物':'显示宠物'}</button>}
- {settings.enabled&&<div ref={root} className={'pet-shell'+(floating?' pet-floating':'')} style={floating?{left:settings.x??undefined,top:settings.y??undefined}:undefined} data-pet-state={state}>
- <button type="button" className="pet-trigger" aria-label="打开宠物面板" aria-expanded={open} onClick={toggle} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}><Face state={state}/>{!floating&&<span className="pet-label">{label}</span>}</button>
- {open&&<section className="pet-panel" aria-label="宠物状态面板" style={floating?{left:settings.x>window.innerWidth-240?'auto':0,right:settings.x>window.innerWidth-240?0:'auto',top:settings.y>window.innerHeight-240?'auto':'100%',bottom:settings.y>window.innerHeight-240?'100%':'auto'}:undefined}><strong>Evera Pet</strong><span className="pet-current" role="status">{label}</span><small>{Number.isFinite(total)?'本轮模型用量：'+total.toLocaleString('zh-CN')+' Tokens':'当前没有服务商返回的 Token 用量'}</small>{wide&&<button type="button" onClick={()=>{setSettings(s=>({...s,floating:!s.floating,...clamp(s.x,s.y)}));setOpen(false)}}>{floating?<Pin size={15}/>:<Move size={15}/>} {floating?'停靠到聊天界面':'悬浮并拖动'}</button>}{floating&&<button type="button" onClick={()=>setSettings(s=>({...s,...clamp(null,null)}))}><RotateCcw size={15}/> 重置位置</button>}<button type="button" onClick={()=>{setSettings(s=>({...s,enabled:false}));setOpen(false)}}><EyeOff size={15}/> 隐藏宠物</button></section>}</div>}
+ return <div className="pet-dock" aria-label="Evera 宠物" data-pet-state={state}>
+  {(!settings.enabled||floating)&&<button type="button" className="pet-restore" onClick={()=>{setSettings(s=>({...s,enabled:true,floating:false}));setOpen(false)}}><Bot size={15}/>{floating?'停靠宠物':'显示宠物'}</button>}
+  {settings.enabled&&!floating&&<div ref={root} className="pet-shell">
+   <button type="button" className="pet-trigger" aria-label="打开宠物面板" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><OriginalFace state={state}/><span className="pet-label">{label}</span></button>
+   {open&&<section className="pet-panel" aria-label="宠物状态面板"><strong>{appearance.name}</strong><span role="status">{label}</span><small>{Number.isFinite(total)?'本轮模型用量：'+total.toLocaleString('zh-CN')+' Tokens':'当前没有服务商返回的 Token 用量'}</small><button type="button" ref={settingsTrigger} onClick={()=>{setCustomize(true)}}>外观设置</button>{wide&&<button type="button" onClick={()=>{setSettings(s=>({...s,floating:true}));setOpen(false)}}><Move size={15}/>悬浮并拖动</button>}<button type="button" onClick={()=>{setSettings(s=>({...s,enabled:false}));setOpen(false)}}><EyeOff size={15}/>隐藏宠物</button></section>}
+  </div>}
+  {floating&&<PetView store={store} ctx={ctx}/>}
+  {customize&&<dialog ref={settingsDialog} className="grokbot-settings-dialog" aria-label="GrokBot 外观设置" onCancel={e=>{e.preventDefault();closeSettings()}}><header><strong>GrokBot 外观设置</strong><button type="button" autoFocus onClick={closeSettings}>关闭外观设置</button></header><PetSettingsPage/><details className="grokbot-license"><summary>开源许可及署名</summary><pre>{license+'\n'+notices}</pre></details></dialog>}
  </div>
 }
