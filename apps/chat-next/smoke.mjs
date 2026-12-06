@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';
 import {extractArtifacts,artifactFilename} from './src/artifacts.js';
 import {thinkingParams,supportsThinking} from './src/thinking.js';
-import {buildContext,quotedDraft} from './src/context-window.js';
+import {buildContext,quotedDraft,contextBudget} from './src/context-window.js';
 import {sessionMatches,referenceDraft} from './src/session-reference.js';
 import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
@@ -23,6 +23,15 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ const budgetPage=await browser.newPage({viewport:{width:1280,height:900}});
+ try{
+  await budgetPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'上下文测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await budgetPage.goto(origin+'/chat-next/');const presets=budgetPage.getByRole('group',{name:'历史文本范围'});await presets.getByRole('button',{name:'精简',exact:true}).click();
+  assert.equal(await presets.getByRole('button',{name:'精简',exact:true}).getAttribute('aria-pressed'),'true');await budgetPage.getByLabel('文本上下文预算').getByText(/24,000/).waitFor();
+  await presets.getByRole('button',{name:'扩展',exact:true}).click();await budgetPage.getByLabel('文本上下文预算').getByText(/96,000/).waitFor();
+ }finally{await budgetPage.close()}
+
 
  const richFence=String.fromCharCode(96).repeat(3);
  const quizSpec={version:1,type:'quiz',title:'极限题卡校验',stem:'求极限 $\\lim_{x\\to0}\\frac{\\sin x-x}{x^3}$',options:['$-\\frac{1}{6}$','$\\frac{1}{6}$','$0$','$-\\frac13$'],answer:0,explanation:'泰勒展开 $\\sin x=x-\\frac{x^3}{6}+o(x^3)$'};
@@ -102,6 +111,11 @@ try{
  const contextFixture=Array.from({length:10},(_,i)=>[{role:'user',content:[{type:'text',text:'问'+i+'x'.repeat(100)}]},{role:'assistant',content:[{type:'text',text:'答'+i}]}]).flat();
  const boundedContext=buildContext(contextFixture,{budget:250});assert.equal(boundedContext.stats.omitted,16);assert.equal(boundedContext.selected[0].role,'user');assert.equal(boundedContext.selected.at(-1).content[0].text,'答9');
  assert.equal(buildContext(contextFixture).stats.included,20);
+ const ctxMessage=(role,text)=>({role,content:[{type:'text',text}]});
+ const longCtx=[ctxMessage('user','问'.repeat(25000)),ctxMessage('assistant','答'.repeat(25000)),ctxMessage('assistant','补'.repeat(25000))];
+ for(const budget of [1,250,24000,48000,96000]){const c=buildContext(longCtx,{budget});assert(c.stats.chars<=budget);assert.equal(c.stats.chars,c.outgoing.reduce((n,m)=>n+m.content.length,0));assert.equal(c.selected[0].role,'user')}
+ const latest=buildContext([...longCtx,ctxMessage('user','新问题')],{budget:24000});assert.equal(latest.outgoing.at(-1).content,'新问题');assert.equal(latest.stats.omitted,3);
+ assert.equal(contextBudget('compact'),24000);assert.equal(contextBudget('extended'),96000);assert.equal(contextBudget('invalid'),48000);
  assert(quotedDraft('一个公式','assistant').includes('一个公式'));
  const quotePage=await browser.newPage({viewport:{width:1280,height:900}});
  try{
