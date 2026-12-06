@@ -1,0 +1,47 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdir} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+const roots={dist:resolve('dist'),site:resolve('../../site')};
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.woff':'font/woff'};
+const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;const next=path.startsWith('/chat-next/');const root=next?roots.dist:roots.site;const file=resolve(root,'.'+(next?path.slice('/chat-next'.length):path)+(path.endsWith('/')?'index.html':''));if(!file.startsWith(root+'/'))throw Error('invalid path');const body=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});res.end(body)}catch{res.writeHead(404);res.end('not found')}});
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+ await mkdir('test-results',{recursive:true});
+ browser=await chromium.launch({headless:true});
+ for(const width of [1440,820,390]){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
+  await page.goto(origin+'/chat-next/');await page.getByRole('heading',{name:'今天，想弄懂什么？'}).waitFor();
+  const input=page.getByRole('textbox',{name:'输入问题'});await input.fill('2026年408第8题');
+  await page.getByRole('combobox',{name:'学习模式'}).selectOption('search');
+  await page.getByRole('button',{name:'发送',exact:true}).click();
+  await page.getByText(/检索到 \d+ 道题/).first().waitFor({timeout:30000});
+  const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,composer:document.querySelector('.composer').getBoundingClientRect().toJSON()}));
+  assert(layout.scroll<=layout.width+1,'horizontal overflow at '+width);
+  assert(layout.composer.left>=0&&layout.composer.right<=width+1,'composer overflow at '+width);
+  assert.deepEqual(errors,[],'browser errors at '+width);
+  await page.screenshot({path:'test-results/chat-'+width+'.png',fullPage:true});
+  console.log('Browser smoke passed:',width);
+  }catch(e){await page.screenshot({path:'test-results/failure-'+width+'.png',fullPage:true}).catch(()=>{});console.error('Browser failure:',width,errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
+ }
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let calls=0;
+ await page.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'测试服务',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+ await page.route('**/v1/chat/completions',async route=>{calls++;const body=route.request().postDataJSON();assert.equal(body.model,'mock-model');assert.equal(body.stream,true);assert.equal(body.messages.at(-1).content,'解释二重积分');await route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{reasoning_content:'模拟推导'}}]})+'\n\n'+'data: '+JSON.stringify({choices:[{delta:{content:'模拟回答：$x^2$'}}]})+'\n\n'+'data: [DONE]\n\n'})});
+ try{
+ await page.goto(origin+'/chat-next/');await page.getByRole('textbox',{name:'输入问题'}).fill('解释二重积分');await page.getByRole('button',{name:'发送',exact:true}).click();
+ await page.getByText('模拟回答：',{exact:false}).first().waitFor({timeout:20000});
+ await page.getByText('深度思考',{exact:true}).click();await page.getByText('模拟推导',{exact:true}).waitFor();
+ await page.locator('.katex').first().waitFor();assert.equal(calls,1);
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')||'[]').some(t=>t.messages.some(m=>m.role==='assistant')));
+ assert.deepEqual(errors,[]);
+ await page.screenshot({path:'test-results/mock-api.png',fullPage:true});
+ console.log('Mock streaming, reasoning, KaTeX and local persistence passed');
+ }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
+}finally{await browser?.close();server.close()}

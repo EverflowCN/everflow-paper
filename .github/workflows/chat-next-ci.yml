@@ -1,0 +1,84 @@
+name: Validate Evera Chat Next
+on:
+  pull_request:
+    paths:
+      - 'apps/chat-next/**'
+      - 'site/chat/**'
+      - '.github/workflows/chat-next-ci.yml'
+      - '.github/workflows/deploy-pages-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/chat-next
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Record dependency and runner versions
+        run: |
+          node --version
+          npm --version
+          cat /etc/os-release
+          npm ls --depth=0
+      - name: Inspect npm dependency security
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > audit-full.json || true
+          npm audit --omit=dev --json > audit-runtime.json || true
+          node - <<'NODE'
+          const fs = require('fs');
+          for (const file of ['audit-full.json','audit-runtime.json']) {
+            const report = JSON.parse(fs.readFileSync(file,'utf8'));
+            if (report.error || !report.metadata) throw Error('npm audit unavailable: '+file);
+            console.log(file, JSON.stringify(report.metadata.vulnerabilities));
+            for (const [name, info] of Object.entries(report.vulnerabilities || {})) {
+              console.log(JSON.stringify({name,severity:info.severity,range:info.range,via:info.via,fixAvailable:info.fixAvailable}));
+            }
+          }
+          NODE
+      - name: Upload security audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-next-security-audit
+          path: |
+            apps/chat-next/audit-full.json
+            apps/chat-next/audit-runtime.json
+            apps/chat-next/package-lock.json
+      - name: Reject high or critical dependency vulnerabilities
+        run: npm audit --audit-level=high
+      - run: npm run build
+      - run: test -s dist/index.html
+      - name: Check preview against Pages privacy rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -RIlEi --include='*.html' --include='*.js' --include='*.css' --include='*.json' 'EverflowCN|408-exercise-paper-generator|raw\.githubusercontent\.com/EverflowCN|TommyTay0712|408-exam-paper|CSYanKu|ForeverLink|Hermes 408' dist; then
+            echo 'Preview privacy marker detected'
+            exit 1
+          fi
+          if grep -RIlE --include='*.html' --include='*.js' --include='*.css' '(^|[^0-9])1576([^0-9]|$)' dist; then
+            echo 'Preview exact-count privacy marker detected'
+            exit 1
+          fi
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node smoke.mjs
+      - name: Upload browser screenshots and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-next-browser-results
+          path: apps/chat-next/test-results
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chat-next-preview
+          path: apps/chat-next/dist

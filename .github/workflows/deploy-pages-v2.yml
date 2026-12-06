@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'apps/chat-next/**'
       - '.github/workflows/deploy-pages-v2.yml'
   workflow_dispatch:
 
@@ -319,6 +320,24 @@ jobs:
             mkdir -p "site/visual/${route}"
             cp site/visual/index.html "site/visual/${route}/index.html"
           done
+
+      - name: Build Chat Next preview
+        working-directory: apps/chat-next
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run build
+          test -s dist/index.html
+
+      - name: Integrate Chat Next preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p site/chat-next
+          cp -R apps/chat-next/dist/. site/chat-next/
+          test -s site/chat-next/index.html
 
       - name: Verify site
         shell: bash
