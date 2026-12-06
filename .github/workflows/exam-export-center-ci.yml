@@ -8,7 +8,8 @@ on:
       - 'site/assets/js/workspace-icons-v1.js'
       - 'site/assets/js/paper-builder.js'
       - 'site/assets/css/paper-builder.css'
-      - 'site/relax/index.html'
+      - 'site/**/*.html'
+      - 'scripts/audit-ui-icons.py'
       - 'site/assets/icons/**'
       - '.github/workflows/exam-export-center-ci.yml'
 permissions:
@@ -27,6 +28,7 @@ jobs:
           node --check site/assets/js/workspace-icons-v1.js
           node --input-type=module --check < site/assets/js/paper-builder.js
           test -s site/assets/icons/LUCIDE-LICENSE.txt
+          python3 scripts/audit-ui-icons.py
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
