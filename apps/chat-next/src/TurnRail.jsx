@@ -29,13 +29,13 @@ export function visibleRailIndexes(count,pitch,scrollTop,height,pinned=[]){
 }
 export default function TurnRail({messages,viewportRef}){
  const items=useMemo(()=>buildTurnItems(messages),[messages]),ids=JSON.stringify(items.map(t=>t.id));
- const [pitch,setPitch]=useState(()=>typeof matchMedia==='function'&&matchMedia('(max-width:600px)').matches?18:10),[railView,setRailView]=useState({top:0,height:420});
+ const [pitch,setPitch]=useState(()=>typeof matchMedia==='function'&&matchMedia('(max-width:600px), (pointer:coarse)').matches?18:12),[railView,setRailView]=useState({top:0,height:420});
  const [active,setActive]=useState(null),[hover,setHover]=useState(null),[focus,setFocus]=useState(null),[band,setBand]=useState(null),[fade,setFade]=useState({top:false,bottom:false}),[previewTop,setPreviewTop]=useState(null);
  const railRef=useRef(null),tooltipRef=useRef(null),pointer=useRef(false),anchors=useRef(new Map()),pendingFocus=useRef(null),previewId=useId();
  const virtual=items.length>=VIRTUAL_THRESHOLD,indexById=useMemo(()=>new Map(items.map((t,i)=>[t.id,i])),[items]);
  const activeIndex=indexById.get(active),focusIndex=indexById.get(focus);
  const indexes=visibleRailIndexes(items.length,pitch,railView.top,railView.height,[focusIndex,activeIndex]);
- useEffect(()=>{const m=matchMedia('(max-width:600px)'),change=()=>setPitch(m.matches?18:10);change();m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
+ useEffect(()=>{const m=matchMedia('(max-width:600px), (pointer:coarse)'),change=()=>setPitch(m.matches?18:12);change();m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
  useLayoutEffect(()=>{const rail=railRef.current;if(!rail)return;const measure=()=>setRailView(old=>old.top===rail.scrollTop&&old.height===rail.clientHeight?old:{top:rail.scrollTop,height:rail.clientHeight});measure();const observer=new ResizeObserver(measure);observer.observe(rail);return()=>observer.disconnect()},[virtual,ids,pitch]);
  useEffect(()=>{
   const viewport=viewportRef.current;if(!viewport||!items.length)return;
@@ -102,7 +102,7 @@ export default function TurnRail({messages,viewportRef}){
  if(items.length<2)return null;
  return <nav className="turn-rail" aria-label="当前对话轮次导航" style={band?{top:band.top,maxHeight:band.height,visibility:band.height<24?'hidden':'visible'}:undefined} onPointerEnter={()=>{pointer.current=true}} onPointerLeave={()=>{pointer.current=false;setHover(null);followActive()}}>
   <div ref={railRef} className={'turn-rail-scroll'+(fade.top?' fade-top':'')+(fade.bottom?' fade-bottom':'')} onScroll={()=>{updateFade();positionPreview()}}>
-   <div className={virtual?'turn-rail-window':undefined} style={virtual?{height:items.length*pitch}:undefined}>{indexes.map(i=>{const item=items[i];return <button type="button" className="turn-rail-mark" key={item.id} style={virtual?{position:'absolute',top:i*pitch,left:0,height:pitch}:undefined} data-turn={item.id} aria-current={active===item.id?'true':undefined} aria-label={'跳转到第 '+(i+1)+' 轮：'+item.prompt} aria-describedby={preview?.id===item.id?previewId:undefined} onPointerEnter={()=>setHover(item.id)} tabIndex={(focus||active||items[0]?.id)===item.id?0:-1} onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setFocus(item.id)}} onBlur={()=>setFocus(null)} onClick={()=>jump(item.id)} onKeyDown={e=>keydown(e,i)}/>})}</div>
+   <div className={virtual?'turn-rail-window':undefined} style={virtual?{height:items.length*pitch}:undefined}>{indexes.map(i=>{const item=items[i];return <button type="button" className="turn-rail-mark" key={item.id} style={virtual?{position:'absolute',top:i*pitch,left:0,height:pitch}:{height:pitch}} data-turn={item.id} aria-current={active===item.id?'true':undefined} aria-label={'跳转到第 '+(i+1)+' 轮：'+item.prompt} aria-describedby={preview?.id===item.id?previewId:undefined} onPointerEnter={()=>setHover(item.id)} tabIndex={(focus||active||items[0]?.id)===item.id?0:-1} onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setFocus(item.id)}} onBlur={()=>setFocus(null)} onClick={()=>jump(item.id)} onKeyDown={e=>keydown(e,i)}/>})}</div>
   </div>
   {preview&&<div ref={tooltipRef} className="turn-rail-preview" role="tooltip" id={previewId} style={previewTop===null?undefined:{top:previewTop}}><small>第 {items.indexOf(preview)+1} 轮</small><strong>{preview.prompt}</strong>{preview.response&&<span>{preview.response}</span>}</div>}
  </nav>

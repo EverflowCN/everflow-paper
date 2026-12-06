@@ -39,6 +39,7 @@ try{
    await p.getByRole('textbox',{name:'输入问题'}).fill('三端排版检查');
    const bounds=await p.evaluate(()=>{const v=innerWidth,h=innerHeight,rect=s=>document.querySelector(s)?.getBoundingClientRect(),send=rect('.composer .send'),top=rect('.top .right'),composer=rect('.composer'),mode=rect('.mode-buttons');return {v,h,overflow:document.documentElement.scrollWidth>v+1,top:top.right<=v+1,send:send.right<=v+1&&send.bottom<=h+1&&send.left>=0,composer:composer.left>=0&&composer.right<=v+1,mode:mode.left>=0&&mode.right<=v+1,floating:!!document.querySelector('[data-grokbot-floating]')}});
    assert(!bounds.overflow&&bounds.top&&bounds.send&&bounds.composer&&bounds.mode,JSON.stringify({label,bounds}));if(touch)assert.equal(bounds.floating,false);
+   if(width<=600){const more=p.getByRole('button',{name:'更多快捷工具'});await more.click();const group=p.getByRole('group',{name:'更多快捷操作'});await group.getByRole('button',{name:'切换主题',exact:true}).click();assert.equal(await p.locator('html').getAttribute('data-theme'),'dark');await more.click();await group.getByRole('button',{name:'切换主题',exact:true}).click();assert.equal(await p.locator('html').getAttribute('data-theme'),'light');}
    await p.screenshot({path:'test-results/responsive-'+label+'.png'});
   }finally{await p.close()}
  }
@@ -551,7 +552,7 @@ try{
  try{
   await diagnostic.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'诊断测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
   await diagnostic.goto(origin+'/chat-next/');
-  await diagnostic.getByRole('button',{name:'设置',exact:true}).click();
+  await diagnostic.getByRole('button',{name:'更多快捷工具'}).click();await diagnostic.getByRole('group',{name:'更多快捷操作'}).getByRole('button',{name:'设置',exact:true}).click();
   await diagnostic.getByText(origin+'/v1/chat/completions',{exact:true}).waitFor();
   let status=401,html=false;
   await diagnostic.route('**/v1/chat/completions',async route=>{
@@ -775,7 +776,7 @@ try{
  assert.equal(calls,1);
  console.log('Mock streaming, reasoning, KaTeX and local usage persistence passed');
  await page.route('**/v1/models',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{id:'mock-model'},{id:'mock-alternative'}]})}));
- await page.getByRole('button',{name:'设置',exact:true}).click();
+ if(await page.getByRole('button',{name:'更多快捷工具'}).isVisible()){await page.getByRole('button',{name:'更多快捷工具'}).click();await page.getByRole('group',{name:'更多快捷操作'}).getByRole('button',{name:'设置',exact:true}).click()}else await page.getByRole('button',{name:'设置',exact:true}).click();
  await page.getByRole('button',{name:'获取模型列表',exact:true}).click();
  await page.getByRole('button',{name:'mock-alternative',exact:true}).waitFor();
  await page.getByRole('textbox',{name:'筛选可用模型'}).fill('alternative');
