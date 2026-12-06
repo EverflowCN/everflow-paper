@@ -224,7 +224,37 @@ const exportBusy=()=>['queued','preparing','compiling','storing'].includes(expor
 const exportOrder=['queued','preparing','compiling','storing','completed'];
 let exportManager=false;
 let exportRequestId='',exportPollFailures=0,exportOwner='',exportSubmitting=false,exportFastPolling=false;
-const exportLayoutInputs=$$('[data-export-layout-input]');
+const exportLayoutInputs=$('[data-export-layout-input]');
+const exportModes=$('[data-export-mode]'),bookFlags=$('[data-book-flag]'),pairResults=$('[data-export-pair-results]');
+let pairEnabled=false,pairPreferenceInitialized=false;
+const chosenMode=()=>exportModes.find(e=>e.checked)?.value||'questions';
+function syncBookSettings(){
+  const mode=chosenMode(),separate=mode==='separate',disabled=exportBusy()||!exportAccessAllowed;
+  exportModes.forEach(e=>{e.disabled=disabled||(e.value==='separate'&&!pairEnabled)});
+  bookFlags.forEach(e=>{e.disabled=disabled||!separate});
+  if(els.exportAnswers)els.exportAnswers.checked=mode==='append';
+  const details=$('[data-export-book-options]');if(details)details.hidden=!separate;
+  const count=$('[data-export-book-count]');if(count)count.textContent=bookFlags.filter(e=>e.checked).length+' 项启用';
+  const note=$('[data-export-pair-note]');if(note)note.textContent=pairEnabled?'题答分册：分别编译并提供独立下载链接。':'分册服务尚未启用；原有单 PDF 导出仍可使用。';
+}
+function setPairCapability(enabled){
+  pairEnabled=enabled===true;
+  if(pairEnabled&&!pairPreferenceInitialized&&!exportJob.id&&!exportBusy()){
+    pairPreferenceInitialized=true;exportModes.forEach(e=>e.checked=e.value==='separate');setSelectedExportLayout('spacious');
+  }else if(!pairEnabled&&chosenMode()==='separate'&&!exportJob.id)exportModes.forEach(e=>e.checked=e.value==='questions');
+  syncBookSettings();
+}
+function clearPairLinks(){
+  if(pairResults)pairResults.hidden=true;
+  for(const link of [$('[data-export-questions-link]'),$('[data-export-solutions-link]')])link?.removeAttribute('href');
+}
+function showPairLinks(downloads){
+  clearPairLinks();if(!downloads||!pairResults)return;
+  const q=$('[data-export-questions-link]'),a=$('[data-export-solutions-link]');
+  try{const urls=[downloads.questions,downloads.answers].map(v=>new URL(v));if(urls.some(u=>u.protocol!=='https:'||u.hostname!=='xzodetdohinktagxuwhs.supabase.co'||!u.pathname.startsWith('/storage/v1/object/sign/exam-pdfs/')))return;
+    if(q&&a){q.href=urls[0].href;a.href=urls[1].href;pairResults.hidden=false;}
+  }catch{}
+}
 const selectedExportLayout=()=>exportLayoutInputs.find(input=>input.checked)?.value==='spacious'?'spacious':'compact';
 function setSelectedExportLayout(value){exportLayoutInputs.forEach(input=>{input.checked=input.value===(value==='spacious'?'spacious':'compact')})}
 let exportAccessAllowed=false,exportAccessCache=null,exportEtaDeadline=0,exportEtaKey='',exportEtaTimer=0,exportQuotaBlocked=false;
@@ -253,7 +283,7 @@ function renderPdfAccess(access){
     }
   }
   exportLayoutInputs.forEach(input=>{input.disabled=!exportAccessAllowed||exportBusy()});if(els.exportAnswers)els.exportAnswers.disabled=!exportAccessAllowed||exportBusy();
-  if(!exportAccessAllowed&&els.exportQuota)els.exportQuota.hidden=true;
+  syncBookSettings();if(!exportAccessAllowed&&els.exportQuota)els.exportQuota.hidden=true;
   if(els.exportStart)els.exportStart.disabled=!exportAccessAllowed||exportBusy()||exportQuotaBlocked;
 }
 function fallbackEta(status,position=1){
@@ -319,7 +349,7 @@ function persistExportJob(){
 }
 function clearPersistedExportJob(){try{localStorage.removeItem(EXPORT_JOB_KEY)}catch{}}
 function setExportState(status,{position=null,workers=null,message='',downloadUrl=''}={}){
-  exportJob.status=status;setExportSteps(status);if(els.exportAnswers)els.exportAnswers.disabled=exportBusy()||!exportAccessAllowed;exportLayoutInputs.forEach(input=>{input.disabled=exportBusy()||!exportAccessAllowed});
+  exportJob.status=status;setExportSteps(status);syncBookSettings();if(status!=='completed')clearPairLinks();if(els.exportAnswers)els.exportAnswers.disabled=exportBusy()||!exportAccessAllowed;exportLayoutInputs.forEach(input=>{input.disabled=exportBusy()||!exportAccessAllowed});
   els.exportLayer?.classList.toggle('is-busy',['queued','preparing','compiling','storing'].includes(status));
   els.exportLayer?.classList.toggle('is-complete',status==='completed');els.exportLayer?.classList.toggle('is-error',status==='failed');
   const labels={idle:'准备生成',queued:'正在排队',preparing:'正在准备排版',compiling:'正在生成 PDF',processing:'正在生成 PDF',storing:'正在保存 PDF',completed:'生成完成',failed:'生成失败'};
@@ -333,6 +363,7 @@ function setExportState(status,{position=null,workers=null,message='',downloadUr
   exportJob.updatedAt=Date.now();syncExportTask();persistExportJob();
 }
 function resetExportUi(){
+  clearPairLinks();
   stopExportStream();clearPersistedExportJob();exportRequestId='';exportPollFailures=0;exportFastPolling=false;exportQuotaBlocked=false;exportJob={id:'',status:'idle',pollTimer:0,eventSource:null,downloadUrl:'',title:'',count:0,updatedAt:0};
   if(els.exportStart){els.exportStart.hidden=false;els.exportStart.disabled=false;els.exportStart.textContent='开始生成'}
   if(els.exportDownload){els.exportDownload.hidden=true;els.exportDownload.removeAttribute('href')}if(els.exportPreview){els.exportPreview.hidden=true;els.exportPreview.removeAttribute('href')}
@@ -356,7 +387,8 @@ async function openExportDialog(accessOverride=null){
 }
 function exportPayload(){
   return{
-    schema:'everflow-pdf-export-v1',
+    schema:pairEnabled&&chosenMode()==='separate'?'everflow-pdf-export-v2':'everflow-pdf-export-v1',
+    ...(pairEnabled&&chosenMode()==='separate'?{exportMode:'separate',answerDetail:'detailed',bookOptions:Object.fromEntries(bookFlags.map(e=>[e.dataset.bookFlag,e.checked]))}:{}),
     requestId:exportRequestId||=crypto.randomUUID(),
     template:'exam-A4',
     templateVersion:'everflow-exam-online-v1',
@@ -444,7 +476,7 @@ async function refreshExportAvailability(){
     let data={};try{data=await res.json()}catch{}
     if(data?.quota)renderExportQuota(data.quota);
     if(!res.ok){if(data?.message&&els.exportMessage)els.exportMessage.textContent=data.message;return}
-    renderExportAvailability(data);
+    setPairCapability(data.pairEnabled===true);renderExportAvailability(data);
   }catch{}
 }
 function stopExportStream(){clearTimeout(exportJob.pollTimer);exportJob.pollTimer=0;if(exportJob.eventSource){exportJob.eventSource.close();exportJob.eventSource=null}}
@@ -452,7 +484,8 @@ function applyExportUpdate(data={}){
   if(exportManager&&('priorityEnabled'in data||'priority'in data))renderExportPriority({app_metadata:{role:'owner'}},Boolean(data.priorityEnabled??data.priority));
   const rawStatus=String(data.status||exportJob.status||'queued');const status=({processing:'compiling',ready:'completed'})[rawStatus]||rawStatus;
   if(data.title)exportJob.title=data.title;if(data.count)exportJob.count=data.count;if(data.workers?.mode)exportFastPolling=data.workers.mode==='persistent';
-  if(data.layout)setSelectedExportLayout(data.layout);if(typeof data.includeAnswers==='boolean'&&els.exportAnswers)els.exportAnswers.checked=data.includeAnswers;if(data.quota)renderExportQuota(data.quota);setExportState(status,{position:data.position,workers:data.workers,message:data.message||'',downloadUrl:data.downloadUrl||data.download_url||''});updateExportEta(data,status,data.position);
+  if(data.layout)setSelectedExportLayout(data.layout);if(data.exportMode==='separate'){exportModes.forEach(e=>e.checked=e.value==='separate');}else if(typeof data.includeAnswers==='boolean'){exportModes.forEach(e=>e.checked=e.value===(data.includeAnswers?'append':'questions'));}syncBookSettings();if(data.quota)renderExportQuota(data.quota);setExportState(status,{position:data.position,workers:data.workers,message:data.message||'',downloadUrl:data.downloadUrl||data.download_url||''});updateExportEta(data,status,data.position);
+  if(status==='completed'&&data.exportMode==='separate'){showPairLinks(data.downloads);for(const l of [els.exportDownload,els.exportPreview])if(l){l.hidden=true;l.removeAttribute('href')}}
   if(status==='completed'||status==='failed'){stopExportStream();exportRequestId='';persistExportJob()}
 }
 async function pollExportJob(){
@@ -482,7 +515,7 @@ async function startPdfExport(){
   renderPdfAccess(access);
   const user=access?.user||null;
   if(!access.allowed){exportSubmitting=false;setExportState('idle',{message:access.kind==='login'?'请先登录账户，再导出 PDF。':'PDF 导出为会员权益，请先开通有效会员。'});updateExportEta({},'idle');return}
-  exportOwner=user.id;stopExportStream();exportJob.id='';exportJob.downloadUrl='';
+  exportOwner=user.id;stopExportStream();exportJob.id='';exportJob.downloadUrl='';clearPairLinks();
   for(const link of [els.exportDownload,els.exportPreview])if(link){link.hidden=true;link.removeAttribute('href')}
   const payload=exportPayload();exportJob.title=payload.title;exportJob.count=payload.questions.length;
   setExportState('queued',{message:`正在提交「${exportJob.title}」· ${exportJob.count} 题到 PDF 生成队列…`});updateExportEta({},'queued',1);if(els.exportStart)els.exportStart.disabled=true;
@@ -510,7 +543,7 @@ function showLoadError(error){
 $$('[data-source]').forEach(b=>b.addEventListener('click',()=>{void setSource(b.dataset.source)}));$$('[data-mode]').forEach(b=>b.addEventListener('click',()=>{void setMode(b.dataset.mode)}));$$('[data-size]').forEach(b=>b.addEventListener('click',()=>{if(mode==='simulation')return;size=Number(b.dataset.size);syncSizeButtons()}));
 $$('.relax-filters input').forEach(input=>input.addEventListener('change',()=>{if(input.value==='all'&&input.checked)$$('.relax-filters input').forEach(i=>{if(i!==input)i.checked=false});else if(input.value!=='all'&&input.checked)$('.relax-filters input[value="all"]').checked=false;if(!$$('.relax-filters input:checked').length)$('.relax-filters input[value="all"]').checked=true}));
 els.builderExport?.addEventListener('click',()=>{void prepareExportFromBuilder()});els.exportTrigger?.addEventListener('click',()=>{void openExportDialog()});els.exportTaskOpen?.addEventListener('click',()=>{void openExportDialog()});$$('[data-export-close]').forEach(btn=>btn.addEventListener('click',closeExportDialog));els.exportBackground?.addEventListener('click',closeExportDialog);els.exportStart?.addEventListener('click',()=>{void startPdfExport()});els.exportDownload?.addEventListener('click',event=>{void savePdfForDevice(event)});syncExportDeviceActions();
-els.exportAnswers?.addEventListener('change',()=>{if(!exportBusy()){resetExportUi();renderPdfAccess(exportAccessCache)}});
+exportModes.forEach(e=>e.addEventListener('change',()=>{if(!exportBusy()){resetExportUi();syncBookSettings();renderPdfAccess(exportAccessCache)}}));bookFlags.forEach(e=>e.addEventListener('change',()=>{if(!exportBusy()){resetExportUi();syncBookSettings();renderPdfAccess(exportAccessCache)}}));
 exportLayoutInputs.forEach(input=>input.addEventListener('change',()=>{if(!exportBusy()){resetExportUi();renderPdfAccess(exportAccessCache);void refreshExportAvailability()}}));
 els.generate.addEventListener('click',()=>{void generate()});els.prev.addEventListener('click',()=>{if(index>0){index--;saveCurrentPaper();renderPaper()}});els.next.addEventListener('click',()=>{if(index<paper.length-1){index++;saveCurrentPaper();renderPaper()}else handIn()});els.submit.addEventListener('click',handIn);els.exit.addEventListener('click',()=>{saveCurrentPaper();clearInterval(timer);timer=null;els.paper.hidden=true;els.builder.hidden=false;syncBuilder();window.scrollTo({top:0,behavior:'smooth'})});
 els.historyList?.addEventListener('click',event=>{const open=event.target.closest('[data-history-open]'),remove=event.target.closest('[data-history-delete]');if(open){void restoreHistory(open.dataset.historyOpen);return}if(remove){writeHistory(readHistory().filter(row=>row.id!==remove.dataset.historyDelete));if(activeHistoryId===remove.dataset.historyDelete){activeHistoryId='';paper=[];answers={}}}});
