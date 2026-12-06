@@ -36,4 +36,5 @@ jobs:
             /tmp/pdf-verification/export-pair/questions/export-book.pdf
             /tmp/pdf-verification/export-pair/answers/export-book.pdf
             /tmp/pdf-verification/export-pair/*/cover-*.png
+            /tmp/pdf-verification/export-pair/*.zip
           retention-days: 3
