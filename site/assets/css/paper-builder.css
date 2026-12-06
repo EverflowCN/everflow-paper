@@ -223,3 +223,6 @@ body.paper-export-open{overflow:hidden}
 .paper-pair-results[hidden],.paper-book-options[hidden]{display:none!important}
 @media(max-width:480px){.paper-book-flags{grid-template-columns:1fr}.paper-mode-picker label span{font-size:12px}.paper-pair-results a{padding:9px}}
 @media(prefers-reduced-motion:reduce){.paper-mode-picker label span,.paper-book-flags label,.paper-pair-results a,.paper-export-steps li i{transition:none!important;transform:none!important}.paper-export-layer.is-complete .paper-pair-results{animation:none!important}}
+
+/* Shared SVG controls, including dynamically rendered question actions. */
+.paper-pair-results svg,.paper-export-access-icon svg{width:18px;height:18px;display:block;flex:none}.relax-paper-nav button,.relax-q-meta [data-bookmark]{display:inline-flex;align-items:center;justify-content:center;gap:6px}.relax-paper-nav .ui-icon,.relax-q-meta .ui-icon{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
