@@ -1,5 +1,5 @@
 import {chromium} from 'playwright';
-import {runAgent,runTool,sumRoundUsage} from './src/agent-tools.js';
+import {runAgent,runTool,sumRoundUsage,boundAgentHistory} from './src/agent-tools.js';
 import {parseWidget,polynomial,derivative,subnet,cacheMapping} from './src/widgets.js';
 import {readUsage,mergeUsage} from './src/request-usage.js';
 import {studySummary} from './src/study-dashboard.js';
@@ -27,6 +27,26 @@ try{
  assert.equal((await runTool('ipv4_subnet','{"ip":"192.168.1.37","prefix":24,"extra":1}',{lookup:emptyLookup,signal:agentSignal})).ok,false);
  assert.equal((await runTool('ipv4_subnet','{"ip":"192.168.1.37","prefix":24}',{lookup:emptyLookup,signal:agentSignal})).value.network,'192.168.1.0');
  assert.equal(sumRoundUsage([{total:10},null]).total,null);
+
+ const smallHistory=boundAgentHistory([{role:'system',content:'system'},{role:'user',content:'x'.repeat(80)},{role:'assistant',content:'old'},{role:'user',content:'latest'}],50);
+ assert.equal(smallHistory.omitted,2);assert.deepEqual(smallHistory.messages.map(m=>m.content),['system','latest']);
+ const jsonResponse=(message,finish_reason='stop',total=8)=>new Response(JSON.stringify({choices:[{message,finish_reason}],usage:{total_tokens:total}}),{headers:{'Content-Type':'application/json'}});
+ let duplicates=0,duplicateRequests=0,duplicateFinal;
+ const publicLookup=async()=>{duplicates++;return {rows:[],failures:0}};
+ const duplicateTool=(id,args)=>({id,type:'function',function:{name:'search_questions',arguments:args}});
+ const duplicateRequest=async(history,tools)=>{duplicateRequests++;return duplicateRequests===1?jsonResponse({content:null,tool_calls:[duplicateTool('a','{"query":"树","subject":"408"}'),duplicateTool('b','{"subject":"408","query":"树"}')]},'tool_calls'):jsonResponse({content:'完成'})};
+ for await(const state of runAgent({request:duplicateRequest,messages:[{role:'user',content:'查树题'}],signal:agentSignal,kind:'custom',lookup:publicLookup}))duplicateFinal=state;
+ assert.equal(duplicates,1);assert.equal(duplicateFinal.events[1].reused,true);assert.equal(duplicateFinal.usage.total,16);assert.equal(duplicateFinal.requestCount,2);
+ let incompleteFinal;
+ const truncated=async()=>new Response('data: '+JSON.stringify({choices:[{delta:{content:'部分答案'},finish_reason:'length'}],usage:{total_tokens:17}})+'\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ for await(const state of runAgent({request:truncated,messages:[{role:'user',content:'问题'}],signal:agentSignal,kind:'custom',lookup:emptyLookup}))incompleteFinal=state;
+ assert.equal(incompleteFinal.complete,false);assert.equal(incompleteFinal.usage.total,17);
+ let blocked=0;
+ const rejected=async()=>jsonResponse({tool_calls:[duplicateTool('c','{"query":"树","subject":"408"}')]},'length');
+ await assert.rejects(async()=>{for await(const _ of runAgent({request:rejected,messages:[{role:'user',content:'问题'}],signal:agentSignal,kind:'custom',lookup:async()=>{blocked++;return {rows:[],failures:0}}})){}},/未完整结束/);
+ assert.equal(blocked,0);
+ console.log('Agent guardrails: bounded history, deduplicated tool execution and interrupted usage passed');
+
  let agentCalls=0;const received=[];
  const agentRequest=async(messages,tools)=>{
   received.push({messages:structuredClone(messages),tools});agentCalls++;
@@ -52,6 +72,8 @@ try{
   await agentPage.getByText('计算完成：Tag 为 1',{exact:true}).waitFor();
   await agentPage.getByLabel('工具调用记录').getByText('工具调用 · 1 次').waitFor();assert.equal(requests,2);
   await agentPage.getByRole('button',{name:'本次用量',exact:true}).click();await agentPage.locator('.usage-panel').getByText('30',{exact:true}).waitFor();
+  await agentPage.getByText('工具调用 · 1 次',{exact:true}).click();await agentPage.getByText('Tag 1 · 组号 0 · 块内偏移 0',{exact:true}).waitFor();
+  await agentPage.getByText('本轮模型请求 2 次',{exact:true}).waitFor();
   await agentPage.screenshot({path:'test-results/agent-tools-390.png',fullPage:true});
  }finally{await agentPage.close()}
  console.log('Agent tools: validated calls, streamed arguments, multi-request usage and browser tool trace passed');

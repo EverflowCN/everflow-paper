@@ -114,7 +114,7 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
    if(!response.ok)throw await responseError(response,requestUrl);return response;
   };
   for await(const s of runAgent({request,messages:[system,...outgoing],signal:ac.signal,kind,lookup:findQuestions})){
-   yield {content:[...(s.reasoning?[{type:'reasoning',text:s.reasoning}]:[]),{type:'data',name:'evera-agent-steps',data:s.events},...(s.answer?[{type:'text',text:s.answer}]:[]),{type:'data',name:'evera-request-usage',data:{model:p.model.trim(),usage:s.usage,elapsedMs:s.elapsedMs,thinkingMs:s.thinkingMs,complete:s.complete}}]};
+   yield {content:[...(s.reasoning?[{type:'reasoning',text:s.reasoning}]:[]),{type:'data',name:'evera-agent-steps',data:s.events},...(s.answer?[{type:'text',text:s.answer}]:[]),{type:'data',name:'evera-request-usage',data:{model:p.model.trim(),usage:s.usage,elapsedMs:s.elapsedMs,thinkingMs:s.thinkingMs,complete:s.complete,requestCount:s.requestCount,contextOmitted:s.contextOmitted}}]};
   }return;
  }
  const response=await fetch(requestUrl,{method:'POST',headers:headers(p.key),body:JSON.stringify({model:p.model.trim(),stream:true,...(['openai','deepseek'].includes(kind)?{stream_options:{include_usage:true}}:{}),messages:[{role:'system',content:'你是 Evera 考研助教。中文讲解，分步推导，数学使用 LaTeX，行内公式使用 $...$，独立公式使用 $$...$$。不要编造题库来源或缺失图形。\n'+WIDGET_PROMPT},...outgoing]}),signal:ac.signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw await responseError(response,requestUrl);
