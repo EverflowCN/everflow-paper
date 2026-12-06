@@ -1,6 +1,6 @@
 import {readServerSentEvents} from '../../../site/chat/deepseek-adapter.js';
 import {providerKind,balanceRequest,parseBalance} from '../../../site/chat/providers.js';
-import {findQuestions} from './bank.js';
+import {findQuestions,targetedPractice} from './bank.js';
 import {questionCard} from './question-card.js';
 import {resolveStudyIntent} from './intent.js';
 export {providerKind};
@@ -40,6 +40,11 @@ function imageParts(m){
 export function makeAdapter(getConfig){return {async *run({messages,abortSignal}){
  const {profile:p,mode:requestedMode,scope:requestedScope}=getConfig();const user=messages.filter(m=>m.role==='user').at(-1);const query=user?.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')||'';const {mode,scope}=resolveStudyIntent({mode:requestedMode,scope:requestedScope,query,hasImage:imageParts(user||{}).length>0});let source='';
  if(mode!=='chat'&&imageParts(user||{}).length)throw Error('图片识题请切换到问 AI 模式，并选择支持视觉的模型。');
+ if(scope==='targeted'&&mode==='search'){
+  const result=await targetedPractice(abortSignal);
+  const summary=result.rows.length?'已生成 '+result.rows.length+' 道408错题专项练习（本地检索，不调用 API）。\n\n现有选择题错题 '+result.recordCount+' 道；符合自动判分条件 '+result.eligibleCount+' 道。\n\n优先考点：'+result.topics.slice(0,6).map(t=>t.topic+'（'+t.count+' 道）').join('、')+'。按错题考点覆盖与历史错题次数排序，属于复习优先级而非掌握程度测评。':'暂无可自动判分的408错题专项。现有选择题错题 '+result.recordCount+' 道，请先在408真题库答题或同步错题。';
+  yield {content:[{type:'text',text:summary+(result.failures?' 部分题库读取失败。':'')},...result.rows.map(q=>({type:'data',name:'evera-question',data:questionCard({...q,topic:q.practiceTopic})}))]};return
+ }
  if(mode!=='chat'){
   const {rows,failures}=await findQuestions(query,scope,abortSignal);
   if(!rows.length){yield {content:[{type:'text',text:'未找到符合条件的题目。'+(failures?' 部分题库读取失败。':'')+(requestedMode==='auto'?' 已停止本地检索，不会自动调用模型。':'')}]};return}

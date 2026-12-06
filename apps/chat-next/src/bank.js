@@ -1,3 +1,4 @@
+import {questionCard} from './question-card.js';
 const subjectNames={ds:'数据结构',co:'计算机组成原理',os:'操作系统',cn:'计算机网络'};
 let bank=[],imported=[],loaded=new Set();
 function read(k,d){try{return JSON.parse(localStorage.getItem(k)||'null')??d}catch{return d}}
@@ -51,4 +52,32 @@ export async function relatedQuestions(source,signal){
  const ranked=[...unique.values()].sort((a,b)=>b.relatedScore-a.relatedScore||b.year-a.year||a.number-b.number);
  const rows=[],years=new Set();for(const q of ranked){if(years.has(q.year))continue;years.add(q.year);rows.push(q);if(rows.length===3)break}
  return {rows,topic,failures,reason:rows.length?'':'暂未找到其他年份的同考点题目'};
+}
+
+
+// A wrong-answer training set uses existing records only. No attempt is written
+// by choosing or opening a set, and no external model receives learning data.
+export async function targetedPractice(signal){
+ const records=read('everflow-408-zhenti-wall-v1',{});
+ const wrong=Object.entries(records||{}).filter(([key,r])=>/^(?:2009|201\d|202[0-6])-(?:[1-9]|[1-3]\d|40)$/.test(key)&&r?.correct===false);
+ if(!wrong.length)return {rows:[],recordCount:0,eligibleCount:0,failures:0,topics:[]};
+ const years=[...new Set(wrong.map(([k])=>k.split('-')[0]))];
+ const loadedResults=await Promise.all(years.map(y=>loadBank('408',y,signal)));
+ if(signal.aborted)throw new DOMException('Stopped','AbortError');
+ const failures=loadedResults.reduce((a,b)=>a+b,0);
+ let index={};try{index=await getTopicIndex()}catch{}
+ if(signal.aborted)throw new DOMException('Stopped','AbortError');
+ const map=new Map(wrong),seen=new Set(),eligible=[];
+ const finite=(v)=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
+ for(const q of bank){
+  const key=q.year+'-'+q.number;if(q.subject!=='408'||!map.has(key)||seen.has(key)||!questionCard(q).gradable)continue;
+  seen.add(key);const r=map.get(key),topic=index[q.year]?.[q.number]||'待归类';
+  const missed=Math.max(1,finite(r.attempts)-finite(r.correctCount));
+  eligible.push({...q,practiceTopic:topic,missed,mastery:r.status==='weak'?2:r.status==='fuzzy'?1:0});
+ }
+ const groups=new Map();
+ for(const q of eligible){const list=groups.get(q.practiceTopic)||[];list.push(q);groups.set(q.practiceTopic,list)}
+ const topics=[...groups].map(([topic,rows])=>({topic,count:rows.length,missed:rows.reduce((n,q)=>n+q.missed,0),rows:rows.sort((a,b)=>b.mastery-a.mastery||b.missed-a.missed||b.year-a.year||a.number-b.number)})).sort((a,b)=>b.count-a.count||b.missed-a.missed||a.topic.localeCompare(b.topic));
+ const rows=[];for(let round=0;rows.length<6&&round<eligible.length;round++){let added=false;for(const t of topics){if(t.rows[round]){rows.push(t.rows[round]);added=true;if(rows.length===6)break}}if(!added)break}
+ return {rows,recordCount:wrong.length,eligibleCount:eligible.length,failures,topics:topics.map(({topic,count})=>({topic,count}))};
 }

@@ -1,9 +1,11 @@
 // Conservative, local-only intent detection. Never call a model to classify intent.
 // The manual search, solve and chat modes always take priority.
 export function resolveStudyIntent({mode,scope='all',query='',hasImage=false}){
+ if(mode!=='chat'&&scope==='targeted')return {mode:'search',scope:'targeted'};
  if(mode!=='auto')return {mode,scope};
  if(hasImage)return {mode:'chat',scope};
  const text=String(query).normalize('NFKC').trim();
+ if(/^(?:开始|生成|进行)?\s*(?:我的)?\s*408\s*(?:错题专项(?:训练|练习)?|专项错题(?:训练|练习)?)[。！？?]?$/.test(text))return {mode:'search',scope:'targeted'};
  const year=text.match(/(?:19|20)\d{2}(?:\s*年)?/);
  const number=text.match(/(?:第\s*)?(\d{1,2})\s*(?:题|小题)/);
  const is408=/408|数据结构|计组|计算机组成原理|操作系统|计网|计算机网络/.test(text);
