@@ -41,6 +41,21 @@ try{
   await smart.getByText(/智能解析测试通过/).waitFor({timeout:30000});
   assert.equal(paidCalls,1);
   console.log('Smart routing: local search, no-match without API fallback, and explicit solve passed');
+  await smart.getByRole('button',{name:'新对话',exact:true}).click();
+  await smart.getByRole('button',{name:'开始408错题专项',exact:true}).click();
+  assert.equal(await input.inputValue(),'开始408错题专项训练');
+  await smart.getByRole('button',{name:'发送',exact:true}).click();
+  await smart.getByText(/暂无可自动判分的408错题专项/).waitFor();
+  assert.equal(paidCalls,1);
+  await smart.evaluate(()=>localStorage.setItem('everflow-408-zhenti-wall-v1',JSON.stringify({'2026-8':{correct:false,attempts:3,correctCount:1,note:'原记录保留'},'2026-1':{correct:true,attempts:2,correctCount:2}})));
+  await input.fill('开始练习');
+  await smart.getByRole('button',{name:'发送',exact:true}).click();
+  await smart.getByText(/已生成 1 道408错题专项练习/).waitFor({timeout:30000});
+  assert.equal(await smart.locator('.question-card').count(),1);
+  const original=await smart.evaluate(()=>JSON.parse(localStorage.getItem('everflow-408-zhenti-wall-v1'))['2026-8']);
+  assert.equal(original.attempts,3);assert.equal(original.note,'原记录保留');assert.equal(paidCalls,1);
+  console.log('Targeted practice uses recorded wrong answers, handles empty records and preserves progress without model calls');
+
  }finally{await smart.close()}
 
  for(const width of [1440,820,390]){
