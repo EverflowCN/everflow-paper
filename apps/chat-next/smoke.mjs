@@ -828,7 +828,9 @@ try{
   await oldChat.goto(origin+'/chat/');await oldChat.waitForURL('**/chat-next/');
   const suggestion=oldChat.getByRole('button',{name:'408 原理精讲',exact:true});await suggestion.waitFor();assert.equal(await suggestion.evaluate(el=>getComputedStyle(el).animationName),'none');
   await suggestion.click();assert.match(await oldChat.getByRole('textbox',{name:'输入问题'}).inputValue(),/TCP 三次握手/);assert.equal(await oldChat.locator('.message.user').count(),0);
+  await oldChat.getByRole('textbox',{name:'输入问题'}).fill('TCP');const ghost=oldChat.getByRole('button',{name:'补全为 TCP 三次握手的状态变化与易错点'});await ghost.waitFor();await ghost.click();assert.match(await oldChat.getByRole('textbox',{name:'输入问题'}).inputValue(),/TCP 三次握手/);assert.equal(await oldChat.locator('.message.user').count(),0);
   await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).click();await oldChat.locator('.messages').getByText('旧版回答',{exact:true}).waitFor();
+  const more=oldChat.locator('.message.assistant').last().getByRole('button',{name:'更多消息操作'});await more.click();const download=oldChat.getByRole('button',{name:'保存文本',exact:true});await download.waitFor();await oldChat.keyboard.press('Escape');await download.waitFor({state:'hidden'});await more.click();const dl=oldChat.waitForEvent('download');await download.click();assert.equal((await dl).suggestedFilename(),'Evera-message.txt');
   await oldChat.reload();await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).waitFor();assert.equal(await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).count(),1);assert.equal(await oldChat.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-history-v1')).length),1);
   console.log('Old chat redirects; one-time text migration and unsent prompt suggestions passed');
  }finally{await oldChat.close()}

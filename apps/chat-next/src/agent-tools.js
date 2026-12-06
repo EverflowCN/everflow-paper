@@ -2,7 +2,7 @@
 // No shell, arbitrary URLs, private study records, or arbitrary code execution.
 import {subnet,cacheMapping} from './widgets.js';
 import {readUsage,mergeUsage} from './request-usage.js';
-import {readServerSentEvents} from '../../../site/chat/deepseek-adapter.js';
+import {readServerSentEvents} from './deepseek-adapter.js';
 const definitions=[
  ['search_questions','检索站内公开408或数学二真题，结果可能未核验。',{query:{type:'string'},subject:{type:'string',enum:['408','math2']}},['query','subject']],
  ['ipv4_subnet','计算 IPv4 网络地址、掩码和广播地址。',{ip:{type:'string'},prefix:{type:'integer',minimum:0,maximum:32}},['ip','prefix']],
