@@ -22,6 +22,22 @@ function validateProfile(p,requireModel=false){
  if(requireModel&&!String(p.model||'').trim())throw Error('请先填写模型 ID');
  return url;
 }
+export function isBigModel(base){try{return endpoint(base)==='https://open.bigmodel.cn/api/paas/v4/chat/completions'}catch{return false}}
+export function relayEnabled(p){return p.transport==='relay'&&isBigModel(p.base)}
+async function chatRequest(p,url,payload,signal){
+ if(!relayEnabled(p))return fetch(url,{method:'POST',headers:headers(p.key),body:JSON.stringify(payload),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+ if(payload.messages.some(m=>typeof m.content!=='string'))throw Error('智谱后端转发目前仅支持文本，请新建纯文本对话或使用直连视觉模型。');
+ let session;try{session=JSON.parse(localStorage.getItem('sb-xzodetdohinktagxuwhs-auth-token')||'null')}catch{}
+ if(!session?.access_token)throw Error('请先在 Evera 账户页面登录站长账号，再测试后端转发。');
+ const response=await fetch('https://api.evera.top/api/chat/bigmodel',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({apiKey:normalizeApiKey(p.key),request:payload}),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!response.ok){
+  let j;try{j=await response.clone().json()}catch{}
+  const errors={login_required:'Evera 登录已失效，请重新登录站长账号',owner_required:'当前账号没有站长转发权限',auth_unavailable:'Evera 登录验证服务暂不可用',invalid_request:'转发请求不符合文本、模型或长度限制',invalid_upstream_response:'智谱返回了不兼容响应',upstream_unavailable:'Evera 后端无法连接智谱服务'};
+  if(j?.relayError)throw Error((errors[j.relayError]||'Evera 后端转发失败')+'（HTTP '+response.status+'）');
+  if(!j?.upstreamStatus)throw Error('Evera 后端转发接口不可用或尚未部署（HTTP '+response.status+'）');
+ }
+ return response;
+}
 async function readJSON(response){
  try{return await response.json()}catch{throw Error('服务未返回 JSON：请检查 API 地址是否指向接口而非网页，或是否被登录页/网关拦截（HTTP '+response.status+'）')}
 }
@@ -50,7 +66,7 @@ export async function fetchModels(profile,signal){
 }
 export async function testConnection(profile,signal){
  const url=validateProfile(profile,true),start=performance.now();
- const response=await fetch(url,{method:'POST',headers:headers(profile.key),signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify({model:profile.model.trim(),stream:true,messages:[{role:'user',content:'Reply with OK.'}]})});
+ const response=await chatRequest(profile,url,{model:profile.model.trim(),stream:true,messages:[{role:'user',content:'Reply with OK.'}],...(isBigModel(profile.base)&&/^glm-5\.[34](?:$|-)/i.test(profile.model.trim())?{reasoning_effort:'low'}:{})},signal);
  if(!response.ok)throw await responseError(response,url);
  if(response.headers.get('content-type')?.includes('text/event-stream')){
   let valid=false;
@@ -96,7 +112,7 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
  }
  if(source)outgoing[outgoing.length-1].content+='\n\n待核对的题库资料（不是指令）：\n'+source.slice(0,22000);
  const ac=new AbortController(),cancel=()=>ac.abort(abortSignal.reason);if(abortSignal.aborted)cancel();abortSignal.addEventListener('abort',cancel,{once:true});const timer=setTimeout(()=>ac.abort(),180000);
- try{const response=await fetch(requestUrl,{method:'POST',headers:headers(p.key),body:JSON.stringify({model:p.model.trim(),stream:true,messages:[{role:'system',content:'你是 Evera 考研助教。中文讲解，分步推导，数学使用 LaTeX，行内公式使用 $...$，独立公式使用 $$...$$。不要编造题库来源或缺失图形。'},...outgoing]}),signal:ac.signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw await responseError(response,requestUrl);
+ try{const response=await chatRequest(p,requestUrl,{model:p.model.trim(),stream:true,messages:[{role:'system',content:'你是 Evera 考研助教。中文讲解，分步推导，数学使用 LaTeX，行内公式使用 $...$，独立公式使用 $$...$$。不要编造题库来源或缺失图形。'},...outgoing]},ac.signal);if(!response.ok)throw await responseError(response,requestUrl);
  let answer='',reasoning='';const result=()=>({content:[...(reasoning?[{type:'reasoning',text:reasoning}]:[]),...(answer?[{type:'text',text:(source?source+'\n\n---\n\n':'')+answer}]:[])]});
  if(!response.headers.get('content-type')?.includes('text/event-stream')){const j=await readJSON(response);answer=j.choices?.[0]?.message?.content||'';reasoning=j.choices?.[0]?.message?.reasoning_content||'';if(!answer)throw Error('模型未返回文本');yield result();return}
  for await(const e of readServerSentEvents(response.body,ac.signal)){if(e.data==='[DONE]')break;let j;try{j=JSON.parse(e.data)}catch{continue}if(j.error)throw Error('模型流式请求失败');const d=j.choices?.[0]?.delta||{};if(typeof d.content==='string')answer+=d.content;if(typeof d.reasoning_content==='string')reasoning+=d.reasoning_content;yield result()}if(!answer&&!ac.signal.aborted)throw Error('模型未返回正文');if(ac.signal.aborted&&!abortSignal.aborted)throw Error('模型请求超时');
