@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {resolveStudyIntent} from './src/intent.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -12,6 +13,36 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ for(const [query,expected,scope] of [['2026年408第8题','search','408'],['讲解2026年408第8题','solve','408'],['查找2026年408第8题，不要解析','search','408'],['我的408错题','search','wrong'],['查找数学二极限题','search','math2'],['解释二重积分','chat','all'],['2026年408第8题和数学二比较','chat','all']]){
+  assert.deepEqual(resolveStudyIntent({mode:'auto',query}),{mode:expected,scope});
+ }
+ assert.equal(resolveStudyIntent({mode:'auto',query:'2026年408第8题',hasImage:true}).mode,'chat');
+ assert.equal(resolveStudyIntent({mode:'chat',query:'2026年408第8题'}).mode,'chat');
+ const smart=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  let paidCalls=0;
+  await smart.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'智能测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await smart.route('**/v1/chat/completions',async route=>{paidCalls++;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'智能解析测试通过'}}]})})});
+  await smart.goto(origin+'/chat-next/');
+  await smart.getByRole('button',{name:'智能学习模式',exact:true}).click();
+  const input=smart.getByRole('textbox',{name:'输入问题'});
+  await input.fill('2026年408第8题');
+  await smart.getByText('智能：本地查题 · 不调用 API',{exact:true}).waitFor();
+  await smart.getByRole('button',{name:'发送',exact:true}).click();
+  await smart.locator('.question-card').first().waitFor({timeout:30000});
+  assert.equal(paidCalls,0);
+  await input.fill('2099年408第8题');
+  await smart.getByRole('button',{name:'发送',exact:true}).click();
+  await smart.getByText(/不会自动调用模型/).waitFor({timeout:30000});
+  assert.equal(paidCalls,0);
+  await input.fill('讲解2026年408第8题');
+  await smart.getByText('智能：先查题，再调用所选模型解析',{exact:true}).waitFor();
+  await smart.getByRole('button',{name:'发送',exact:true}).click();
+  await smart.getByText(/智能解析测试通过/).waitFor({timeout:30000});
+  assert.equal(paidCalls,1);
+  console.log('Smart routing: local search, no-match without API fallback, and explicit solve passed');
+ }finally{await smart.close()}
+
  for(const width of [1440,820,390]){
   const page=await browser.newPage({viewport:{width,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
