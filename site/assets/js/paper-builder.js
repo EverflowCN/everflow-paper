@@ -510,6 +510,7 @@ async function restoreExportJob(){
 }
 async function startPdfExport(){
   if(!paper.length||exportBusy()||exportSubmitting)return;
+  if(chosenMode()==='separate'&&!pairEnabled){setExportState('failed',{message:'分册服务尚未启用，请切换导出模式。'});return}
   exportSubmitting=true;
   const access=await checkPdfAccess(true);
   renderPdfAccess(access);
