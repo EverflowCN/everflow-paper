@@ -27,7 +27,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/app:ro" \
             -v "/tmp/pdf-verification:/tmp/pdf-verification" \
             -w /app ghcr.io/everflowcn/everflow-pdf-worker:latest \
-            bash -lc 'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tools/pdf python3 tools/pdf/test_export_center.py -v'
+            bash -lc 'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tools/pdf python3 tools/pdf/test_export_center.py -v && PYTHONPATH=tools/pdf python3 tools/pdf/test_export_delivery.py -v && PYTHONPATH=tools/pdf python3 tools/pdf/test_worker.py -v'
       - name: Make generated verification files readable by the runner
         if: always()
         run: sudo chmod -R a+rX /tmp/pdf-verification
