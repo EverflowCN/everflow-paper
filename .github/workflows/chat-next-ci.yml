@@ -75,8 +75,10 @@ jobs:
             exit 1
           fi
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: node smoke.mjs
+      - name: Verify WebKit touch layout, rotation and PDF rendering
+        run: node webkit-smoke.mjs
       - name: Upload browser screenshots and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
