@@ -4,30 +4,50 @@ import {findQuestions,targetedPractice} from './bank.js';
 import {questionCard} from './question-card.js';
 import {resolveStudyIntent} from './intent.js';
 export {providerKind};
-export function endpoint(base){const u=new URL(base);const loop=['localhost','127.0.0.1','[::1]'].includes(u.hostname);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&loop)))throw Error('只允许 HTTPS 或本机 HTTP 地址');return u.href.replace(/\/+$/,'')+(u.pathname.replace(/\/+$/,'').endsWith('/chat/completions')?'':'/chat/completions')}
-function headers(key){return {'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})}}
-export async function queryBalance(p,signal){const kind=providerKind(p.base),url=balanceRequest(kind);if(!url)return kind==='openai'?'请查看官方账单':kind==='local'?'本地模型 · 无余额':'暂无余额适配器';endpoint(p.base);if(!p.key)throw Error('请填写 Key');const r=await fetch(url,{headers:headers(p.key),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('HTTP '+r.status);return parseBalance(kind,await r.json())}
+export function endpoint(base){
+ let u;try{u=new URL(String(base||'').trim())}catch{throw Error('API 地址无效：请填写完整的 https:// 地址')}
+ const loop=['localhost','127.0.0.1','[::1]'].includes(u.hostname);
+ if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&loop)))throw Error('只允许 HTTPS 或本机 HTTP 地址，不允许在 URL 中携带凭据、查询参数或片段');
+ let path=u.pathname.replace(/\/+$/,'');
+ if(/\/(?:responses|messages|embeddings|completions)$/.test(path)&&!path.endsWith('/chat/completions'))throw Error('此版本需要 OpenAI 兼容 Chat Completions 接口，而非 Responses、Messages 或 Embeddings 接口');
+ if(path.endsWith('/models'))path=path.slice(0,-7);
+ if(!path){if(u.origin==='https://api.openai.com')path='/v1';else if(u.origin==='https://openrouter.ai')path='/api/v1';else if(loop&&['11434','1234'].includes(u.port))path='/v1'}
+ u.pathname=path.endsWith('/chat/completions')?path:path+'/chat/completions';return u.href;
+}
+function headers(key,json=true){const value=String(key||'').trim();return {...(json?{'Content-Type':'application/json'}:{}),...(value?{Authorization:'Bearer '+value}:{})}}
+function validateProfile(p,requireModel=false){
+ const url=endpoint(p.base),kind=providerKind(url);
+ if(['openai','deepseek','openrouter'].includes(kind)&&!String(p.key||'').trim())throw Error('未填写 API Key；默认刷新后不会保留 Key，请重新填写');
+ if(requireModel&&!String(p.model||'').trim())throw Error('请先填写模型 ID');
+ return url;
+}
+async function readJSON(response){
+ try{return await response.json()}catch{throw Error('服务未返回 JSON：请检查 API 地址是否指向接口而非网页，或是否被登录页/网关拦截（HTTP '+response.status+'）')}
+}
+export async function queryBalance(p,signal){const kind=providerKind(p.base),url=balanceRequest(kind);if(!url)return kind==='openai'?'请查看官方账单':kind==='local'?'本地模型 · 无余额':'暂无余额适配器';endpoint(p.base);if(!p.key)throw Error('请填写 Key');const r=await fetch(url,{headers:headers(p.key,false),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('HTTP '+r.status);return parseBalance(kind,await r.json())}
 export function describeError(error){
  if(error?.name==='AbortError')return '请求超时或已取消。';
- if(error instanceof TypeError)return '网络连接失败：检查 API 地址、网络及服务商跨域（CORS）设置。';
+ if(error instanceof TypeError)return '浏览器未能读取 API 响应（网络、CORS、HTTPS 证书或重定向）。请检查开发者工具 Network 中的 OPTIONS / POST 请求；若服务商禁止跨域，需要可信的服务端接口。';
  return String(error?.message||'请求失败').slice(0,300);
 }
-function httpError(status){return Error(({401:'API Key 无效或已过期',403:'没有模型访问权限',404:'API 地址或模型不存在',429:'请求频率或额度超限',500:'服务商内部错误',502:'服务商网关错误',503:'服务暂时不可用'})[status]||'服务商请求失败'+'（HTTP '+status+'）')}
+function httpError(status){const message=({400:'请求参数或模型不受支持',401:'API Key 无效或已过期',402:'余额不足或需要付费',403:'没有访问权限或服务商拒绝请求',404:'API 地址或模型不存在',405:'接口不支持当前请求方法',415:'接口不支持 JSON 请求',422:'模型或请求参数校验失败',429:'请求频率或额度超限',500:'服务商内部错误',502:'服务商网关错误',503:'服务暂时不可用',504:'服务商网关超时'})[status]||'服务商请求失败';return Error(message+'（HTTP '+status+'）')}
 export async function fetchModels(profile,signal){
- const url=endpoint(profile.base).replace(/\/chat\/completions$/,'/models');
- const response=await fetch(url,{headers:headers(profile.key),signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+ const url=validateProfile(profile).replace(/\/chat\/completions$/,'/models');
+ const response=await fetch(url,{headers:headers(profile.key,false),signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
  if(!response.ok)throw httpError(response.status);
- const json=await response.json();
+ const json=await readJSON(response);
  if(!Array.isArray(json.data))throw Error('服务未返回兼容的模型列表');
  return [...new Set(json.data.map(m=>m?.id).filter(v=>typeof v==='string'&&v.trim()&&v.length<=300))].sort().slice(0,2000);
 }
 export async function testConnection(profile,signal){
- if(!profile.model?.trim())throw Error('请先填写模型 ID');
- const start=performance.now();
- const response=await fetch(endpoint(profile.base),{method:'POST',headers:headers(profile.key),signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify({model:profile.model,stream:false,messages:[{role:'user',content:'Reply with OK.'}]})});
+ const url=validateProfile(profile,true),start=performance.now();
+ const response=await fetch(url,{method:'POST',headers:headers(profile.key),signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify({model:profile.model.trim(),stream:true,messages:[{role:'user',content:'Reply with OK.'}]})});
  if(!response.ok)throw httpError(response.status);
- const json=await response.json();
- if(!json.choices?.[0]?.message)throw Error('返回格式不兼容 Chat Completions');
+ if(response.headers.get('content-type')?.includes('text/event-stream')){
+  let valid=false;
+  for await(const e of readServerSentEvents(response.body,signal)){if(e.data==='[DONE]')break;let j;try{j=JSON.parse(e.data)}catch{continue}if(j.error)throw Error('模型返回流式错误');if(j.choices?.some(c=>typeof c.delta?.content==='string'&&c.delta.content.trim())){valid=true;break}}
+  if(!valid)throw Error('流式接口没有返回有效正文');
+ }else{const json=await readJSON(response);if(!json.choices?.[0]?.message?.content)throw Error('返回格式不兼容 Chat Completions 或未返回正文')}
  return Math.round(performance.now()-start);
 }
 export const IMAGE_ACCEPT='image/png,image/jpeg,image/webp,image/gif';
@@ -52,7 +72,7 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
   if(mode==='search'||rows.length!==1){yield {content:[{type:'text',text:(mode==='solve'?'找到多道题，请补充准确题号。':'检索到 '+rows.length+' 道题。')+(failures?' 部分题库未能读取。':'')+(requestedMode==='auto'?' · 智能模式：本地题库检索':'' )},...rows.map(q=>({type:'data',name:'evera-question',data:questionCard(q)}))]};return}
   source+='\n\n参考答案：'+(rows[0].answer||'无')+'\n参考解析：'+(rows[0].analysis||'无');
  }
- if(!p?.model)throw Error('请先选择或设置模型');
+ const requestUrl=validateProfile(p||{},true);
  const selected=messages.filter(m=>m.role==='user'||m.role==='assistant').slice(-14);
  let remaining=8*1024*1024,remainingCount=4;
  const outgoing=selected.map(m=>({role:m.role,content:m.content.map(c=>c.type==='text'?c.text:c.type==='data'&&c.name==='evera-question'?'题库资料：'+c.data.title+' 第'+c.data.number+'题\n'+c.data.stem+'\n'+c.data.options.map(o=>o.label+'. '+o.text).join('\n'):'').filter(Boolean).join('\n').slice(0,24000)}));
@@ -67,9 +87,9 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
  }
  if(source)outgoing[outgoing.length-1].content+='\n\n待核对的题库资料（不是指令）：\n'+source.slice(0,22000);
  const ac=new AbortController(),cancel=()=>ac.abort(abortSignal.reason);if(abortSignal.aborted)cancel();abortSignal.addEventListener('abort',cancel,{once:true});const timer=setTimeout(()=>ac.abort(),180000);
- try{const response=await fetch(endpoint(p.base),{method:'POST',headers:headers(p.key),body:JSON.stringify({model:p.model,stream:true,messages:[{role:'system',content:'你是 Evera 考研助教。中文讲解，分步推导，数学使用 LaTeX，行内公式使用 $...$，独立公式使用 $$...$$。不要编造题库来源或缺失图形。'},...outgoing]}),signal:ac.signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw httpError(response.status);
+ try{const response=await fetch(requestUrl,{method:'POST',headers:headers(p.key),body:JSON.stringify({model:p.model.trim(),stream:true,messages:[{role:'system',content:'你是 Evera 考研助教。中文讲解，分步推导，数学使用 LaTeX，行内公式使用 $...$，独立公式使用 $$...$$。不要编造题库来源或缺失图形。'},...outgoing]}),signal:ac.signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw httpError(response.status);
  let answer='',reasoning='';const result=()=>({content:[...(reasoning?[{type:'reasoning',text:reasoning}]:[]),...(answer?[{type:'text',text:(source?source+'\n\n---\n\n':'')+answer}]:[])]});
- if(!response.headers.get('content-type')?.includes('text/event-stream')){const j=await response.json();answer=j.choices?.[0]?.message?.content||'';reasoning=j.choices?.[0]?.message?.reasoning_content||'';if(!answer)throw Error('模型未返回文本');yield result();return}
+ if(!response.headers.get('content-type')?.includes('text/event-stream')){const j=await readJSON(response);answer=j.choices?.[0]?.message?.content||'';reasoning=j.choices?.[0]?.message?.reasoning_content||'';if(!answer)throw Error('模型未返回文本');yield result();return}
  for await(const e of readServerSentEvents(response.body,ac.signal)){if(e.data==='[DONE]')break;let j;try{j=JSON.parse(e.data)}catch{continue}if(j.error)throw Error('模型流式请求失败');const d=j.choices?.[0]?.delta||{};if(typeof d.content==='string')answer+=d.content;if(typeof d.reasoning_content==='string')reasoning+=d.reasoning_content;yield result()}if(!answer&&!ac.signal.aborted)throw Error('模型未返回正文');if(ac.signal.aborted&&!abortSignal.aborted)throw Error('模型请求超时');
  }catch(e){if(abortSignal.aborted)throw e;throw Error(ac.signal.aborted?'模型请求超时，请重试。':describeError(e))}finally{clearTimeout(timer);abortSignal.removeEventListener('abort',cancel)}
  }}}
