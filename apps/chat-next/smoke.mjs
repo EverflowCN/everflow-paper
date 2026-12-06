@@ -94,6 +94,14 @@ try{
  await image.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'vision',profiles:[{id:'vision',name:'视觉测试',base:origin+'/v1',model:'mock-vision',key:'',remember:false}]})),{origin});
  await image.route('**/v1/chat/completions',async route=>{const body=route.request().postDataJSON();assert.equal(body.model,'mock-vision');const parts=body.messages.at(-1).content;assert(Array.isArray(parts));assert(parts.some(p=>p.type==='image_url'&&p.image_url.url.startsWith('data:image/png;base64,')));assert(parts.some(p=>p.type==='text'&&p.text==='分析截图'));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'图片分析成功'}}]})})});
  await image.goto(origin+'/chat-next/');await image.getByRole('button',{name:'添加图片'}).waitFor();
+ await image.getByLabel('选择图片文件').setInputFiles({name:'不支持.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')});
+ await image.getByRole('alert').filter({hasText:'仅支持 PNG'}).waitFor();
+ await image.locator('.attachment-controls').evaluate((el,bytes)=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'拖拽.png',{type:'image/png'}));el.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))},[...png]);
+ await image.getByRole('button',{name:'移除图片 拖拽.png'}).waitFor();
+ assert.equal(await image.locator('.composer-attachments .attachment-thumb').count(),1);
+ await image.getByRole('button',{name:'移除图片 拖拽.png'}).click();
+ await image.getByRole('button',{name:'移除图片 拖拽.png'}).waitFor({state:'hidden'});
+
  await image.getByLabel('选择图片文件').setInputFiles({name:'题目.png',mimeType:'image/png',buffer:png});
  await image.getByRole('button',{name:'移除图片 题目.png'}).waitFor();
  await image.getByRole('button',{name:'移除图片 题目.png'}).click();
@@ -115,7 +123,7 @@ try{
 
  const migrated=await browser.newPage();
  try{await migrated.addInitScript(()=>localStorage.setItem('evera-chat-next-threads-v1',JSON.stringify([{id:'legacy-thread',title:'旧历史迁移',messages:[{id:'legacy-user',role:'user',content:[{type:'text',text:'迁移测试'}]}]}])));
- await migrated.goto(origin+'/chat-next/');await migrated.getByRole('button',{name:'旧历史迁移',exact:true}).click();await migrated.getByText('迁移测试',{exact:true}).waitFor();assert.equal(await migrated.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')).length),1);
+ await migrated.goto(origin+'/chat-next/');await migrated.getByRole('button',{name:'旧历史迁移',exact:true}).click();await migrated.locator('.messages').getByText('迁移测试',{exact:true}).waitFor();assert.equal(await migrated.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')).length),1);
  console.log('Legacy localStorage migration preserves original snapshot');
  }finally{await migrated.close()}
  }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
