@@ -67,7 +67,7 @@ def mark_job_finished(success,error=''):
             STATE['lastError']=str(error)[:1000]
         return dict(STATE)
 
-def call(action,body=None,job=None,pdf=None):
+def call(action,body=None,job=None,pdf=None,pair=None):
     global RATE_PAUSE_UNTIL
     # During a provider-imposed restriction, skip the request entirely:
     # even rejected Edge Function invocations consume request traffic.
@@ -80,10 +80,15 @@ def call(action,body=None,job=None,pdf=None):
     url=ENDPOINT+'?action='+action
     if job:
         url+='&id='+job['id']+'&lease='+job['lease_token']
-    data=pdf if pdf is not None else json.dumps(body or {}).encode()
+    if pair is not None:
+        from export_delivery import encode_pair
+        data,content_type=encode_pair(pair)
+    else:
+        data=pdf if pdf is not None else json.dumps(body or {}).encode()
+        content_type='application/pdf' if pdf is not None else 'application/json'
     headers={
         'X-Everflow-Worker-Key':WORKER_SECRET,
-        'Content-Type':'application/pdf' if pdf is not None else 'application/json',
+        'Content-Type':content_type,
     }
     req=urllib.request.Request(url,data=data,headers=headers,method='POST')
     try:
@@ -106,16 +111,15 @@ def report_heartbeat(state=None):
         print('Heartbeat failed',str(exc)[:1200],flush=True)
 
 def process(result):
-    from render import resolve,render
+    from render import resolve
+    from export_delivery import deliver_export
     job=result['job']
     report_heartbeat(mark_job_started())
     try:
         questions=resolve(job['payload'],result['overrides'])
         call('update',{'status':'compiling'},job)
         with tempfile.TemporaryDirectory(prefix='exam-') as tmp:
-            pdf=render(job['payload'],questions,Path(tmp))
-            call('update',{'status':'storing'},job)
-            call('upload',job=job,pdf=pdf.read_bytes())
+            deliver_export(job,questions,Path(tmp),call)
         report_heartbeat(mark_job_finished(True))
         print('Completed',job['id'],len(questions),flush=True)
         return 0
