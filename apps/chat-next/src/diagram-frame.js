@@ -1,4 +1,4 @@
-import mermaid from 'mermaid';
+const mermaid=globalThis.mermaid;
 import {diagramSource} from './diagram-rules.js';
 const root=document.getElementById('diagram');
 let used=false;
@@ -9,7 +9,7 @@ window.addEventListener('message',async e=>{
  const source=diagramSource(e.data.source);
  if(!source){root.textContent='图表格式不支持或超过安全限制。';report('error',90);return}
  try{
-  mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:'default',maxTextSize:12000,maxEdges:100,suppressErrorRendering:true,flowchart:{htmlLabels:false,useMaxWidth:true},gantt:{useMaxWidth:true},logLevel:'fatal'});
+  mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:'default',layout:'dagre',maxTextSize:12000,maxEdges:100,suppressErrorRendering:true,flowchart:{htmlLabels:false,useMaxWidth:true},gantt:{useMaxWidth:true},logLevel:'fatal'});
   const result=await mermaid.render('evera_mermaid',source);
   root.innerHTML=result.svg;
   const svg=root.querySelector('svg');if(!svg)throw Error('no svg');

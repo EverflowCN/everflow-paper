@@ -26,6 +26,7 @@ try{
  browser=await chromium.launch({headless:true});
 
  assert(diagramSource('flowchart TD\n A[开始] --> B{判断}\n B --> C[结束]'));
+ assert.equal(diagramSource('mindmap\n root((复习))'),null);
  assert(diagramSource('gantt\n dateFormat YYYY-MM-DD\n section 复习\n 数学 :a, 2026-12-06, 3d'));
  assert.equal(diagramSource('%%{init: {"securityLevel":"loose"}}%%\nflowchart TD\nA-->B'),null);
  assert.equal(diagramSource('flowchart TD\n A --> B\n click A "https://example.invalid"'),null);

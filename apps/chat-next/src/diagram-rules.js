@@ -3,7 +3,7 @@ export function diagramSource(raw){
  if(typeof raw!=='string'||raw.length>12000)return null;
  const s=raw.trim();
  if(!s||s.split(/\r?\n/).length>180||/^\s*---/m.test(s)||/%%\s*\{|<|(?:https?|ftp|file|data|javascript|blob):|^\s*(?:click|classDef|style|linkStyle|accDescr|accTitle|init|config|tickInterval|axisFormat|excludes|includes)\b/im.test(s))return null;
- if(!/^(?:flowchart|graph|gantt|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|pie|mindmap|timeline)\b/i.test(s))return null;
+ if(!/^(?:flowchart|graph|gantt|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|pie|timeline)\b/i.test(s))return null;
  if(/^gantt\b/i.test(s)){
   const dates=[...s.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)];
   for(const m of dates)if(+m[1]<2000||+m[1]>2100||+m[2]<1||+m[2]>12||+m[3]<1||+m[3]>31)return null;
