@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {studySummary} from './src/study-dashboard.js';
 import {endpoint,normalizeApiKey} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
 import {resolveStudyIntent} from './src/intent.js';
@@ -15,6 +16,30 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ const stored={'everflow-408-zhenti-wall-v1':JSON.stringify({'2026-8':{correct:false,attempts:3,correctCount:1,favorite:true,note:'preserve'},'2025-8':{correct:true,attempts:2,correctCount:2},'2024-9':{favorite:true},'2023-7':{correct:true,attempts:2,correctCount:9}}),'evera-chat-question-attempt-v1:test':JSON.stringify({correct:true,attempts:2,correctCount:1,synced:true})};
+ const mockStorage={getItem:k=>stored[k]??null,key:i=>Object.keys(stored)[i],length:Object.keys(stored).length};
+ const stat=studySummary(mockStorage,{'2026':{'8':'查找'}});
+ assert.equal(stat.wall.answered,3);assert.equal(stat.wall.wrong,1);assert.equal(stat.wall.attempts,5);assert.equal(stat.wall.correctAttempts,3);assert.equal(stat.wall.attemptRecords,2);assert.equal(stat.chat.attempts,2);assert.equal(stat.favorites,2);
+ for(const width of [1440,390]){
+  const dashboard=await browser.newPage({viewport:{width,height:900}});
+  try{
+   await dashboard.addInitScript(data=>Object.entries(data).forEach(([k,v])=>localStorage.setItem(k,v)),stored);
+   await dashboard.goto(origin+'/chat-next/');
+   if(width===390)await dashboard.getByRole('button',{name:'展开侧栏'}).click();
+   await dashboard.getByRole('button',{name:'学习统计',exact:true}).click();
+   const dialog=dashboard.getByRole('dialog',{name:'学习统计'});await dialog.waitFor();
+   await dialog.getByText('累计作答 5 次 · 累计正确率 60.0% · 有完整次数统计的题目 2 / 3',{exact:true}).waitFor();
+   await dialog.getByText('累计作答 2 次 · 累计正确率 50.0% · 有完整次数统计的题目 1 / 1',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'年份分布',exact:true}).click();
+   await dialog.getByText('2026',{exact:true}).waitFor();
+   await dashboard.screenshot({path:'test-results/study-dashboard-'+width+'.png',fullPage:true});
+   await dialog.getByRole('button',{name:'开始错题专项',exact:true}).click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await dashboard.getByRole('button',{name:'错题专项',exact:true}).getAttribute('aria-pressed'),'true');
+   const unchanged=await dashboard.evaluate(()=>localStorage.getItem('everflow-408-zhenti-wall-v1'));assert.equal(unchanged,stored['everflow-408-zhenti-wall-v1']);
+   console.log('Study dashboard: separate totals, valid denominators, year filters and read-only practice shortcut passed '+width);
+  }finally{await dashboard.close()}
+ }
+
  assert.equal(endpoint(' https://api.openai.com/ '),'https://api.openai.com/v1/chat/completions');
  assert.equal(endpoint('https://openrouter.ai'),'https://openrouter.ai/api/v1/chat/completions');
  assert.equal(endpoint('https://api.deepseek.com'),'https://api.deepseek.com/chat/completions');
