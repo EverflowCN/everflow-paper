@@ -320,7 +320,7 @@ let _appearance: AppearanceState = (() => {
     color: colorOk ? saved.color! : DEFAULT_APPEARANCE.color,
     accessories: Array.isArray(saved.accessories) ? saved.accessories.filter((id) => ACCESSORIES.some((a) => a[0] === id)) : [],
     parts: Array.isArray(saved.parts) ? saved.parts.filter((id) => PARTS.some((p) => p[0] === id)) : [],
-    name: typeof saved.name === 'string' && saved.name.trim() !== '' ? saved.name.trim() : DEFAULT_APPEARANCE.name,
+    name: typeof saved.name === 'string' && saved.name.trim() !== '' && !(saved.name.trim()==='GrokBot' && !lsGet<boolean>('nameCustomized',false)) ? saved.name.trim().slice(0,24) : DEFAULT_APPEARANCE.name,
     gazeAlways: typeof saved.gazeAlways === 'boolean' ? saved.gazeAlways : DEFAULT_APPEARANCE.gazeAlways,
   }
 })()
@@ -328,6 +328,7 @@ let _appearance: AppearanceState = (() => {
 const _appListeners = new Set<AppListener>()
 
 export function setAppearance(next: AppearanceState): void {
+  if(next.name!==_appearance.name) lsSet('nameCustomized',true)
   _appearance = next
   lsSet('appearance', next)
   _appListeners.forEach((fn) => { try { fn(_appearance) } catch { /* no-op */ } })
@@ -756,11 +757,11 @@ export function PetView({ store, ctx }: PetViewProps) {
     if (N.permission === 'denied') { flashNotice('通知被浏览器阻止'); return }
     if (N.permission === 'granted') {
       const next = !notifyOnRef.current; notifyOnRef.current = next; setNotifyOn(next); lsSet('notify', next)
-      if (next) sendNotification('GrokBot · 通知已开启', '请求开始/完成时发送通知', 'dsh-pet-hello')
+      if (next) sendNotification((appearance.name.trim()||DEFAULT_APPEARANCE.name)+' · 通知已开启', '请求开始/完成时发送通知', 'dsh-pet-hello')
       else flashNotice('桌面通知已关闭'); return
     }
     const done = (permission: string) => {
-      if (permission === 'granted') { notifyOnRef.current = true; setNotifyOn(true); lsSet('notify', true); sendNotification('GrokBot · 通知已开启', '', 'dsh-pet-hello') }
+      if (permission === 'granted') { notifyOnRef.current = true; setNotifyOn(true); lsSet('notify', true); sendNotification((appearance.name.trim()||DEFAULT_APPEARANCE.name)+' · 通知已开启', '', 'dsh-pet-hello') }
       else if (permission === 'denied') flashNotice('通知权限被拒绝')
     }
     try { const r = N.requestPermission(done); if (r != null && typeof r.then === 'function') r.then(done).catch(() => {}) } catch { flashNotice('无法请求通知权限') }
@@ -791,7 +792,7 @@ export function PetView({ store, ctx }: PetViewProps) {
 
   const bodyClass = css.body + (motionCls !== '' ? ' ' + motionCls : '')
   const toolName = snap.currentTool ?? snap.statusLabel
-  const petName = appearance.name
+  const petName = appearance.name.trim() || DEFAULT_APPEARANCE.name
 
   // Bubble content
   const bubbleEl = running
@@ -874,13 +875,13 @@ export function AppearancePanelInner({ variant = 'menu', onAction, soundOn, noti
   const settings = variant === 'settings'
   return createElement('div', { className: css.panel },
     createElement('div', { className: css.panelTitle }, settings ? '桌宠外观' : '换装'),
-    settings ? createElement('div', { className: css.panelLabel }, createElement('strong', null, '名字'), createElement('span', null, '点击宠物时显示')) : null,
+    settings ? createElement('div', { className: css.panelLabel }, createElement('strong', null, '宠物名称'), createElement('span', null, '修改后自动保存 · 最多24字符')) : null,
     settings ? createElement('input', {
-      className: css.nameInput, type: 'text', value: a.name, maxLength: 24, placeholder: DEFAULT_APPEARANCE.name,
+      className: css.nameInput, type: 'text', 'aria-label':'宠物名称', value: a.name, maxLength: 24, placeholder: DEFAULT_APPEARANCE.name,
       onChange: (ev: { target: { value: string } }) => setAppearance({ ...a, name: ev.target.value }),
       onBlur: (ev: { target: { value: string } }) => {
         const t = ev.target.value.trim()
-        if (t === '') setAppearance({ ...a, name: DEFAULT_APPEARANCE.name })
+        if(t!==a.name || t==='') setAppearance({ ...a, name: t || DEFAULT_APPEARANCE.name })
       },
     }) : null,
     createElement('div', { className: css.panelLabel }, createElement('strong', null, '颜色'), createElement('span', null, COLORS.find((c) => c[2] === color)?.[1] ?? '')),
