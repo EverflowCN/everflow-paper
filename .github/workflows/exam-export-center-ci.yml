@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - 'tools/pdf/**'
+      - 'site/assets/js/site-boot-v1.js'
+      - 'site/assets/js/site-runtime-v2.js'
+      - 'site/assets/js/workspace-icons-v1.js'
+      - 'site/assets/js/paper-builder.js'
+      - 'site/assets/css/paper-builder.css'
+      - 'site/relax/index.html'
+      - 'site/assets/icons/**'
       - '.github/workflows/exam-export-center-ci.yml'
 permissions:
   contents: read
@@ -13,6 +20,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Check shared SVG icon and export scripts
+        run: |
+          node --check site/assets/js/site-boot-v1.js
+          node --check site/assets/js/site-runtime-v2.js
+          node --check site/assets/js/workspace-icons-v1.js
+          node --input-type=module --check < site/assets/js/paper-builder.js
+          test -s site/assets/icons/LUCIDE-LICENSE.txt
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
