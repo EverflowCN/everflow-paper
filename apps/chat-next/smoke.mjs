@@ -2,7 +2,7 @@ import {chromium} from 'playwright';
 import {studySummary} from './src/study-dashboard.js';
 import {endpoint,normalizeApiKey} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
-import {resolveStudyIntent} from './src/intent.js';
+import {resolveStudyIntent,resolveStudyRequest} from './src/intent.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -16,6 +16,31 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ assert.equal(resolveStudyRequest({mode:'auto',query:'你查一下',previousQuery:'我的408错题'}).mode,'review');
+ assert.equal(resolveStudyRequest({mode:'auto',query:'分析我的错题'}).mode,'review-ai');
+ assert.equal(resolveStudyRequest({mode:'auto',query:'你好',previousQuery:'我的408错题'}).mode,'chat');
+ assert.equal(resolveStudyRequest({mode:'auto',query:'开始408错题专项训练'}).scope,'targeted');
+ assert.equal(resolveStudyRequest({mode:'auto',query:'查一下',previousQuery:'2026年408第8题'}).query,'2026年408第8题');
+ const study=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  await study.addInitScript(({origin})=>{
+   localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'学习分析测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]}));
+   localStorage.setItem('everflow-408-zhenti-wall-v1',JSON.stringify({'2026-8':{correct:false,attempts:3,correctCount:1,note:'NEVER_SEND_PRIVATE_NOTE'},'2026-1':{correct:true,attempts:1,correctCount:1}}));
+   localStorage.setItem('everflow-math-papers-progress-v1',JSON.stringify({'2026-math2-test-1':{judgements:{a:'wrong',b:'correct'},answers:{a:'NEVER_SEND_PRIVATE_ANSWER'}}}));
+  },{origin});
+  const requests=[];await study.route('**/v1/chat/completions',async route=>{requests.push(route.request().postDataJSON());await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'基于记录的分析完成'}}]})})});
+  await study.goto(origin+'/chat-next/');
+  await study.getByRole('button',{name:'智能学习模式',exact:true}).click();
+  const input=study.getByRole('textbox',{name:'输入问题'});
+  async function send(q){await input.fill(q);await study.getByRole('button',{name:'发送',exact:true}).click()}
+  await send('我的408错题');await study.getByText(/已作答 2 道；最近一次正确 1 道、错误 1 道/).waitFor();assert.equal(requests.length,0);
+  await send('你查一下');await study.getByText(/本次为本地查询，未调用 API/).last().waitFor();assert.equal(requests.length,0);
+  await send('分析我的错题');await study.getByText('基于记录的分析完成',{exact:true}).waitFor();
+  assert.equal(requests.length,1);const serialized=JSON.stringify(requests[0]);assert(serialized.includes('已作答 2 道'));assert(serialized.includes('自判错误 1 道'));assert(serialized.includes('2026年408真题'));assert(!serialized.includes('NEVER_SEND_PRIVATE'));
+  await send('你好');await study.getByText('基于记录的分析完成',{exact:true}).last().waitFor();await study.getByText('基于记录的分析完成',{exact:true}).nth(1).waitFor();assert.equal(requests.length,2);assert(!JSON.stringify(requests[1]).includes('已作答 2 道'));
+  console.log('Contextual study review: real local records, follow-up, bounded AI evidence and no private notes passed');
+ }finally{await study.close()}
+
  const stored={'everflow-408-zhenti-wall-v1':JSON.stringify({'2026-8':{correct:false,attempts:3,correctCount:1,favorite:true,note:'preserve'},'2025-8':{correct:true,attempts:2,correctCount:2},'2024-9':{favorite:true},'2023-7':{correct:true,attempts:2,correctCount:9}}),'evera-chat-question-attempt-v1:test':JSON.stringify({correct:true,attempts:2,correctCount:1,synced:true})};
  const mockStorage={getItem:k=>stored[k]??null,key:i=>Object.keys(stored)[i],length:Object.keys(stored).length};
  const stat=studySummary(mockStorage,{'2026':{'8':'查找'}});
