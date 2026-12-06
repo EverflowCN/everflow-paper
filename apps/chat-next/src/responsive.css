@@ -15,3 +15,25 @@
 @media(max-width:360px){.top .left strong{font-size:12px}.top .model-trigger{max-width:85px}.top .icon{width:30px}.mode-buttons>button>svg{width:14px;height:14px}.context-meter>.history-presets{gap:2px}.history-presets button{padding:3px 5px}}
 @media(pointer:coarse){.sidebar>.nav{min-height:44px}.message>.actions .icon{width:40px;height:40px}.top .icon{min-height:38px}.composer-tools .attach-button,.composer-tools .send{width:40px;height:40px}.turn-rail-mark{height:18px}}
 @media(prefers-reduced-motion:reduce){.composer-privacy,.context-meter{transition:none!important}}
+
+/* Safari and touch ergonomics: keep reading and controls inside the visible viewport. */
+.shell{height:100vh;height:100dvh;height:var(--evera-visible-height,100dvh)}
+.top{height:calc(56px + env(safe-area-inset-top,0px));padding-top:calc(8px + env(safe-area-inset-top,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+.sidebar{padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+.viewport{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+.footer{padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}
+@media(min-width:1200px) and (max-width:1366px) and (pointer:coarse){
+ :root{--ui-sidebar:224px;--ui-reading:730px}
+ .command-trigger kbd{display:none}.model-trigger{max-width:190px}.sidebar>.nav{font-size:13px}.viewport{padding-inline:max(20px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-right,0px))}
+}
+@media(min-width:900px) and (max-width:1199px){.viewport{padding-inline:max(22px,env(safe-area-inset-left,0px)) max(22px,env(safe-area-inset-right,0px))}}
+@media(min-width:1367px){.viewport{padding-inline:max(28px,env(safe-area-inset-left,0px)) max(28px,env(safe-area-inset-right,0px))}}
+@media(max-width:899px){.motion-side-rail,.shell:not(.sidebar-open)>.motion-side-rail{height:var(--evera-visible-height,100dvh)}}
+@media(max-width:600px){.top{height:calc(52px + env(safe-area-inset-top,0px));padding-top:calc(6px + env(safe-area-inset-top,0px));padding-left:max(6px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}.composer textarea{font-size:16px}}
+@media(pointer:coarse){.sidebar input:not([type=checkbox]),.composer textarea,.modal input:not([type=checkbox]):not([type=file]),dialog input:not([type=checkbox]):not([type=file]),dialog textarea{font-size:16px}.command-trigger kbd{display:none}.composer-tools>.mode-buttons>button{min-height:34px}.history-row>button:first-child{min-height:42px}.history-row .history-more{min-height:38px}}
+html[data-short-viewport=true] .empty .viewport{justify-content:flex-start;padding-bottom:0}
+html[data-short-viewport=true] .welcome{padding:8px 0}
+html[data-short-viewport=true] .welcome h1{font-size:20px}
+html[data-short-viewport=true] .motion-prompts{margin:8px auto;gap:4px}
+html[data-short-viewport=true] .empty .footer{margin-top:auto}
+html[data-short-viewport=true] .composer textarea{max-height:96px}
