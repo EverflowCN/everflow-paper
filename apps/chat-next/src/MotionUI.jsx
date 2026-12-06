@@ -1,5 +1,5 @@
-import React,{useRef,useEffect,useState,useLayoutEffect} from 'react';
-import {Copy,Check,LoaderCircle,AlertCircle,BookOpen,Calculator,Network,ArrowUpRight,CornerDownLeft,MoreHorizontal,Download} from 'lucide-react';
+import React,{useRef,useEffect,useState,useLayoutEffect,useContext,useCallback,createContext} from 'react';
+import {Copy,Check,LoaderCircle,AlertCircle,BookOpen,Calculator,Network,ArrowUpRight,CornerDownLeft,MoreHorizontal,Download,X,Info} from 'lucide-react';
 // Original implementation inspired by state-driven UI motion, not copied component source.
 export function MotionGroup({className='',label,children}){
  const ref=useRef(null),[rect,setRect]=useState(null);
@@ -14,9 +14,9 @@ export function MotionGroup({className='',label,children}){
 }
 export function ReplyStatus({active}){return active?<div className="reply-status" role="status"><LoaderCircle size={15} className="motion-spin" aria-hidden="true"/><span>等待模型回复…</span></div>:null}
 export function CopyFeedback({text,label='复制',className='icon',showLabel=false}){
- const [status,setStatus]=useState('idle'),timer=useRef(null),live=useRef(true);
+ const notify=useMotionNotice();const [status,setStatus]=useState('idle'),timer=useRef(null),live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;clearTimeout(timer.current)}},[]);
- async function copy(){if(!text)return;clearTimeout(timer.current);setStatus('pending');try{await navigator.clipboard.writeText(text);if(live.current)setStatus('done')}catch{if(live.current)setStatus('error')}finally{if(live.current)timer.current=setTimeout(()=>setStatus('idle'),1800)}}
+ async function copy(){if(!text)return;clearTimeout(timer.current);setStatus('pending');try{await navigator.clipboard.writeText(text);if(live.current){setStatus('done');notify('文本已写入剪贴板','success')}}catch{if(live.current){setStatus('error');notify('无法写入剪贴板，请手动复制','error')}}finally{if(live.current)timer.current=setTimeout(()=>setStatus('idle'),1800)}}
  return <><button type="button" className={className+' motion-copy'} data-copy-state={status} title={status==='done'?'已复制':status==='error'?'复制失败，请手动选择文本':label} aria-label={label} disabled={!text||status==='pending'} onClick={copy}>{status==='done'?<Check size={16}/>:status==='error'?<AlertCircle size={16}/>:<Copy size={16}/>}{showLabel&&(status==='done'?'已复制':label)}</button><span className="motion-sr" role="status">{status==='done'?'复制成功':status==='error'?'复制失败':''}</span></>
 }
 
@@ -39,8 +39,21 @@ export function GhostSuggestion({draft,disabled,onChoose}){
  return <div className="ghost-suggestion"><button type="button" onClick={()=>onChoose(suggestion)} aria-label={'补全为 '+suggestion}><span><strong>{draft}</strong>{suggestion.slice(draft.length)}</span><CornerDownLeft size={14} aria-hidden="true"/><small>补全</small></button></div>;
 }
 export function MessageMenu({text,disabled}){
- const [open,setOpen]=useState(false),root=useRef(null),trigger=useRef(null);
+ const notify=useMotionNotice();const [open,setOpen]=useState(false),root=useRef(null),trigger=useRef(null);
  useEffect(()=>{if(!open)return;const close=e=>{if(!root.current?.contains(e.target))setOpen(false)};const key=e=>{if(e.key==='Escape'){setOpen(false);trigger.current?.focus()}};document.addEventListener('pointerdown',close);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',key)}},[open]);
- function download(){if(!text)return;const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='Evera-message.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setOpen(false);trigger.current?.focus()}
+ function download(){if(!text)return;const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='Evera-message.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('已发起文本下载','info');setOpen(false);trigger.current?.focus()}
  return <div ref={root} className="motion-message-menu"><button ref={trigger} type="button" className="icon" aria-label="更多消息操作" aria-expanded={open} disabled={disabled||!text} onClick={()=>setOpen(v=>!v)}><MoreHorizontal size={16}/></button>{open&&<div className="motion-menu-popover" role="group" aria-label="消息操作"><button type="button" onClick={download}><Download size={16}/> 保存文本</button></div>}</div>;
+}
+
+const MotionNoticeContext=createContext(()=>{});
+export function useMotionNotice(){return useContext(MotionNoticeContext)}
+function NoticeItem({item,onDismiss}){
+ const Icon=item.kind==='success'?Check:item.kind==='error'?AlertCircle:Info;
+ return <article className="motion-toast" data-kind={item.kind}><Icon size={18} aria-hidden="true"/><span>{item.text}</span><button type="button" className="icon" aria-label="关闭此通知" onClick={()=>onDismiss(item.id)}><X size={16}/></button></article>
+}
+export function MotionNoticeProvider({children}){
+ const [items,setItems]=useState([]),sequence=useRef(0);
+ const dismiss=useCallback(id=>setItems(old=>old.filter(x=>x.id!==id)),[]);
+ const notify=useCallback((text,kind='info')=>{const id=++sequence.current;setItems(old=>[...old.slice(-3),{id,text:String(text).slice(0,180),kind:['success','error','info'].includes(kind)?kind:'info'}])},[]);
+ return <MotionNoticeContext.Provider value={notify}>{children}<section className="motion-toast-stack" aria-label="操作通知" hidden={!items.length}><div className="motion-toast-live" role="status" aria-live="polite">{items.at(-1)?.text||''}</div>{items.length>1&&<button className="motion-toast-clear" type="button" onClick={()=>setItems([])}>清除通知</button>}{items.map(item=><NoticeItem key={item.id} item={item} onDismiss={dismiss}/>)}</section></MotionNoticeContext.Provider>
 }
