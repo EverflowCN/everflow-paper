@@ -83,7 +83,7 @@ try{
   assert.equal(await richPage.frameLocator('iframe[title="隔离 HTML 网页预览"]').locator('a').getAttribute('href'),null);
   await richPage.screenshot({path:'test-results/rich-rendering.png'});
   await richPage.unroute('**/v1/chat/completions');await richPage.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:richFence+'evera-ui\n'+JSON.stringify(mindmapSpec)+'\n'+richFence}}]})}));
-  await richPage.setViewportSize({width:390,height:900});await richPage.getByRole('textbox',{name:'输入问题'}).fill('生成计算机网络思维导图');await richPage.getByRole('button',{name:'发送',exact:true}).click();const mind=richPage.getByRole('region',{name:'计算机网络知识图'});await mind.getByLabel('思维导图',{exact:true}).waitFor();await mind.getByRole('button',{name:'TCP',exact:true}).click();assert.equal(await mind.getByRole('button',{name:'TCP',exact:true}).getAttribute('aria-pressed'),'true');await mind.getByRole('button',{name:'放大画布'}).click();await mind.getByText('125%',{exact:true}).waitFor();assert(await richPage.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));await richPage.screenshot({path:'test-results/mindmap-390.png'});
+  await richPage.setViewportSize({width:390,height:900});await richPage.getByRole('button',{name:'展开侧栏'}).waitFor();assert.equal(await richPage.locator('.motion-side-rail').getAttribute('aria-hidden'),'true');await richPage.getByRole('textbox',{name:'输入问题'}).fill('生成计算机网络思维导图');await richPage.getByRole('button',{name:'发送',exact:true}).click();const mind=richPage.getByRole('region',{name:'计算机网络知识图'});await mind.getByLabel('思维导图',{exact:true}).waitFor();await mind.getByRole('button',{name:'TCP',exact:true}).click();assert.equal(await mind.getByRole('button',{name:'TCP',exact:true}).getAttribute('aria-pressed'),'true');await mind.getByRole('button',{name:'放大画布'}).click();await mind.getByText('125%',{exact:true}).waitFor();assert(await richPage.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));await richPage.screenshot({path:'test-results/mindmap-390.png'});
  }finally{await richPage.close()}
  console.log('Rich rendering: KaTeX quiz, native graph and Gantt, sandboxed static HTML passed');
 
@@ -672,10 +672,10 @@ try{
   await page.getByRole('button',{name:'发送',exact:true}).click();
   await page.getByText(/检索到 \d+ 道题/).first().waitFor({timeout:30000});
   const card=page.locator('.question-card').first();await card.waitFor();
-  assert.equal(await card.locator('.question-options>button').count(),4);
+  assert.equal(await card.locator('.question-options>button').count(),4);assert.equal(await card.getAttribute('data-state'),'idle');assert.equal(await card.getByRole('button',{name:'提交答案',exact:true}).isEnabled(),false);
   await card.locator('.question-options>button').first().click();
   await card.getByRole('button',{name:'提交答案',exact:true}).click();
-  await card.getByText('回答错误，参考答案 D',{exact:true}).waitFor();
+  await card.getByText('回答错误，参考答案 D',{exact:true}).waitFor();assert.equal(await card.getAttribute('data-state'),'wrong');assert.equal(await card.locator('.question-options>button[data-result=correct]').count(),1);assert.equal(await card.locator('.question-options>button[data-result=wrong]').count(),1);const analysisToggle=card.getByRole('button',{name:'参考解析',exact:true});if(await analysisToggle.count()){await analysisToggle.click();assert.equal(await analysisToggle.getAttribute('aria-expanded'),'false');assert.equal(await card.locator('.question-explanation').count(),0);await analysisToggle.click();await card.locator('.question-explanation').waitFor()}
   await page.evaluate(()=>localStorage.setItem('everflow-408-zhenti-wall-v1',JSON.stringify({'2026-8':{note:'保留我的笔记',attempts:3,correctCount:2,status:'fuzzy',favorite:false}})));
   page.once('dialog',d=>d.accept());
   await card.getByRole('button',{name:'同步本次答题至408',exact:true}).click();
