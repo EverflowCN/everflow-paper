@@ -1,0 +1,28 @@
+name: Validate Evera Chat Next
+on:
+  pull_request:
+    paths:
+      - 'apps/chat-next/**'
+      - 'site/chat/**'
+      - '.github/workflows/chat-next-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/chat-next
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: test -s dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chat-next-preview
+          path: apps/chat-next/dist
