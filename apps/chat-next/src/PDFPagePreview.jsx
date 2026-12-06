@@ -1,8 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {ChevronLeft,ChevronRight,LoaderCircle} from 'lucide-react';
-import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-GlobalWorkerOptions.workerSrc=workerUrl;
+import {getDocument} from './pdf-runtime.js';
 
 // Canvas-only local PDF preview. No annotation links, scripts or model requests.
 export default function PDFPagePreview({file}){
@@ -15,7 +13,7 @@ export default function PDFPagePreview({file}){
   (async()=>{try{
    if(!file||file.size<1||file.size>12*1024*1024)throw Error('PDF 文件上限为 12 MB。');
    const bytes=new Uint8Array(await file.arrayBuffer());if(!live)return;
-   task=getDocument({data:bytes,isEvalSupported:false,enableXfa:false,disableFontFace:false,useSystemFonts:true,useWorkerFetch:false,stopAtErrors:true,standardFontDataUrl:import.meta.env.BASE_URL+'pdf-resources/standard_fonts/',cMapUrl:import.meta.env.BASE_URL+'pdf-resources/cmaps/',cMapPacked:true,wasmUrl:import.meta.env.BASE_URL+'pdf-resources/wasm/'});
+   task=getDocument({data:bytes,isEvalSupported:false,enableXfa:false,disableFontFace:false,useSystemFonts:true,useWorkerFetch:false,stopAtErrors:true});
    const loaded=await task.promise;if(live)setDoc(loaded);
   }catch(e){if(live){console.warn('PDF preview loading failed:',e?.name,e?.message);setError(e?.name==='PasswordException'?'暂不支持加密 PDF。':'无法打开 PDF 版式预览。')}}finally{clearTimeout(timer)}})();
   return()=>{live=false;clearTimeout(timer);if(task)void task.destroy().catch(()=>{})};
