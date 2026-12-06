@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="/assets/js/site-boot-v1.js?v=20260904-stable2"></script>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="/assets/js/site-boot-v1.js?v=20261206-lucide"></script>
   <meta name="description" content="Everflow 账户、密码登录、验证码注册、密码重置与云同步">
   <link rel="manifest" href="../manifest.webmanifest">
   <title>账户 · Everflow</title>
@@ -15,8 +15,8 @@
   <link rel="stylesheet" href="../assets/css/auth-loading.css?v=20260825-auth1">
 </head>
 <body>
-<header class="topbar"><div class="wrap nav"><a class="brand" href="../"><img src="../assets/everflow-icon.svg" alt="Everflow"><span>Everflow<small>彼时流年若水</small></span></a><nav class="links"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/></svg></button></nav><button class="icon-btn menu-btn" data-menu aria-label="菜单"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></header>
-<div class="mobile-panel"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/></svg></button></div>
+<header class="topbar"><div class="wrap nav"><a class="brand" href="../"><img src="../assets/everflow-icon.svg" alt="Everflow"><span>Everflow<small>彼时流年若水</small></span></a><nav class="links"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></button></nav><button class="icon-btn menu-btn" data-menu aria-label="菜单"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></svg></button></div></header>
+<div class="mobile-panel"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></button></div>
 
 <main class="wrap study-dashboard">
   <div class="auth-shell account-shell">
@@ -156,13 +156,13 @@
       <div class="auth-feedback" data-auth-feedback-signed role="status" aria-live="polite"></div>
     </section>
 
-    <section class="study-card" style="margin-top:14px" data-owner-workspace hidden><div class="membership-summary-row"><div><div class="eyebrow">OWNER</div><h2>管理工作台</h2><p>用户、会员、兑换码、通知、资源与 408 更新。</p></div><a class="membership-manage-btn ui-iconized" href="../workspace/"><span>进入工作台</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></section>
-    <section class="study-card" style="margin-top:14px"><div class="membership-summary-row"><div><div class="eyebrow">MEMBERSHIP</div><h2>会员</h2><p>查看 Member / Pro 状态与兑换码。</p></div><a class="membership-manage-btn ui-iconized" href="../membership/"><span>会员中心</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></section>
+    <section class="study-card" style="margin-top:14px" data-owner-workspace hidden><div class="membership-summary-row"><div><div class="eyebrow">OWNER</div><h2>管理工作台</h2><p>用户、会员、兑换码、通知、资源与 408 更新。</p></div><a class="membership-manage-btn ui-iconized" href="../workspace/"><span>进入工作台</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></a></div></section>
+    <section class="study-card" style="margin-top:14px"><div class="membership-summary-row"><div><div class="eyebrow">MEMBERSHIP</div><h2>会员</h2><p>查看 Member / Pro 状态与兑换码。</p></div><a class="membership-manage-btn ui-iconized" href="../membership/"><span>会员中心</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></a></div></section>
     <section class="study-card" style="margin-top:14px"><div class="eyebrow">BACKUP</div><h2>本地备份</h2><p>导出课程打卡、408 真题与 Relax1000 做题记录；导入时按更新时间合并，不覆盖较新的本机记录。</p><div class="data-actions centered"><button class="timer-btn" type="button" data-export>导出 JSON</button><label class="timer-btn" style="cursor:pointer;text-align:center">导入 JSON<input type="file" accept="application/json,.json" data-import-file hidden></label></div><p class="muted" data-account-message role="status" aria-live="polite"></p></section>
   </div>
 </main>
-<footer class="footer"><div class="wrap footer-inner"><span>Everflow Account</span><span><a class="ui-iconized" href="../study/"><span>学习中心</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></span></div></footer>
-<script src="../assets/js/site-runtime-v2.js?v=20260904-stable2"></script>
+<footer class="footer"><div class="wrap footer-inner"><span>Everflow Account</span><span><a class="ui-iconized" href="../study/"><span>学习中心</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></a></span></div></footer>
+<script src="../assets/js/site-runtime-v2.js?v=20261206-lucide"></script>
 <script src="../assets/js/study-store.js"></script>
 <script src="../assets/js/local-backup-question-v2.js?v=20260902-backup1"></script>
 <script src="../assets/js/cloud-config.js"></script>

@@ -22,27 +22,31 @@ def oidc():
         _oidc_until=time.monotonic()+240
         return _oidc_token
 
-def call(action,body=None,job=None,pdf=None):
+def call(action,body=None,job=None,pdf=None,pair=None):
     url=ENDPOINT+'?action='+action
     if job:url+='&id='+job['id']+'&lease='+job['lease_token']
-    data=pdf if pdf is not None else json.dumps(body or {}).encode()
+    if pair is not None:
+        from export_delivery import encode_pair
+        data,content_type=encode_pair(pair)
+    else:
+        data=pdf if pdf is not None else json.dumps(body or {}).encode()
+        content_type='application/pdf' if pdf is not None else 'application/json'
     req=urllib.request.Request(
         url,data=data,
-        headers={'Authorization':'Bearer '+oidc(),'Content-Type':'application/pdf' if pdf is not None else 'application/json'},
+        headers={'Authorization':'Bearer '+oidc(),'Content-Type':content_type},
         method='POST'
     )
     with urllib.request.urlopen(req,timeout=90) as r:return json.load(r)
 
 def process(result):
-    from render import resolve,render
+    from render import resolve
+    from export_delivery import deliver_export
     job=result['job']
     try:
         questions=resolve(job['payload'],result['overrides'])
         call('update',{'status':'compiling'},job)
         with tempfile.TemporaryDirectory(prefix='exam-') as tmp:
-            pdf=render(job['payload'],questions,Path(tmp))
-            call('update',{'status':'storing'},job)
-            call('upload',job=job,pdf=pdf.read_bytes())
+            deliver_export(job,questions,Path(tmp),call)
         print('Completed',job['id'],len(questions),flush=True)
         return 0
     except Exception as e:

@@ -112,7 +112,7 @@ jobs:
           grep -q 'zhenti-rtt-2025.js' site/assets/js/zhenti-entry.js
           grep -q 'year===2025&&q===39' site/assets/js/zhenti-wall.js
           grep -q 'data-resource-search' site/links/index.html
-          grep -q 'site-boot-v1.js?v=20260904-stable2' site/index.html
+          grep -q 'site-boot-v1.js?v=20261206-lucide' site/index.html
           grep -q 'has-srs-groups' site/assets/js/site-boot-v1.js
           if grep -q 'location\.reload' site/assets/js/zhenti-cloud-sync.js; then
             echo 'Regression: cloud sync must never reload an active true-paper page.'
@@ -179,7 +179,7 @@ jobs:
           if(!js.includes("const EXPORT_API='https://api.evera.top/api/pdf/export'"))throw new Error('PDF export API origin changed unexpectedly');
           if(!js.includes("EXPORT_JOB_KEY='everflow-pdf-export-job-v1'"))throw new Error('PDF export persistence missing');
           if(!js.includes("fetch(EXPORT_API+'?id='+encodeURIComponent(exportJob.id)"))throw new Error('PDF job polling endpoint changed unexpectedly');
-          if(!js.includes("schema:'everflow-pdf-export-v1'"))throw new Error('PDF canonical export schema missing');
+          if(!js.includes("'everflow-pdf-export-v1'")||!js.includes("'everflow-pdf-export-v2'"))throw new Error('PDF canonical export schemas missing');
           if(/管理员优先|优先导出已启用|下一可用编译节点/.test(html))throw new Error('Manager priority copy must never be present in public static HTML');
           if(!js.includes("('priorityEnabled'in data||'priority'in data)"))throw new Error('Manager priority UI must be driven by authenticated server response');
           if(!js.includes("if(!exportManager||enabled===null)"))throw new Error('Manager priority UI must stay hidden until server confirmation');

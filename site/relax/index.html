@@ -2,25 +2,25 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="/assets/js/site-boot-v1.js?v=20260904-stable2"></script>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="/assets/js/site-boot-v1.js?v=20261206-lucide"></script>
   <meta name="description" content="Everflow 408 智能组卷：支持历年真题、Relax1000、跨题库错题组卷与专项练习">
   <title>组卷 · Everflow</title>
   <link rel="icon" href="../assets/everflow-icon.svg">
   <link rel="stylesheet" href="../assets/css/site.css?v=20260825-bank1">
   <link rel="stylesheet" href="../assets/css/responsive.css?v=20260825-bank1">
   <link rel="stylesheet" href="../assets/css/relax1000-practice.css?v=20260825-bank1">
-  <link rel="stylesheet" href="../assets/css/paper-builder.css?v=20260929-answers1">
+  <link rel="stylesheet" href="../assets/css/paper-builder.css?v=20261206-lucide">
   <link rel="stylesheet" href="../assets/css/question-content-v1.css?v=20260904-question2">
 </head>
 <body data-view="relax">
 <header class="topbar">
   <div class="wrap nav">
     <a class="brand" href="../"><img src="../assets/everflow-icon.svg" alt="Everflow"><span>Everflow<small>彼时流年若水</small></span></a>
-    <nav class="links"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/></svg></button></nav>
-    <button class="icon-btn menu-btn" data-menu aria-label="菜单"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <nav class="links"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></button></nav>
+    <button class="icon-btn menu-btn" data-menu aria-label="菜单"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></svg></button>
   </div>
 </header>
-<div class="mobile-panel"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/></svg></button></div>
+<div class="mobile-panel"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></button></div>
 
 <main class="relax-practice" data-paper-builder>
   <section class="relax-hero">
@@ -73,7 +73,7 @@
     <header class="relax-paper-head"><div><button type="button" data-exit>← 返回组卷</button><h1 data-paper-title>408 练习卷</h1><p><span data-progress>1 / 40</span> · <span data-answered>已答 0</span></p></div><div class="relax-paper-actions"><strong data-timer>00:00</strong><button class="paper-export-trigger" type="button" data-pdf-export aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v4M14 3v5h5M8 17h8M8 13h5M6 21h12a2 2 0 0 0 2-2V8.5L14.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z"/></svg><span class="paper-export-trigger-label">导出 PDF <i class="paper-beta-badge paper-beta-badge-compact">Beta*</i></span></button><button type="button" data-submit>交卷</button></div></header>
     <div class="relax-answer-grid" data-answer-grid></div>
     <article class="relax-question-card" data-question-card></article>
-    <footer class="relax-paper-nav"><button type="button" data-prev>← 上一题</button><button type="button" data-next>下一题 →</button></footer>
+    <footer class="relax-paper-nav"><button type="button" data-prev><svg class="ui-icon" data-lucide="arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg><span>上一题</span></button><button type="button" data-next><span>下一题</span><svg class="ui-icon" data-lucide="arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></button></footer>
   </section>
 
   <section class="relax-result" data-result hidden></section>
@@ -83,20 +83,32 @@
     <section class="paper-export-dialog" role="dialog" aria-modal="true" aria-labelledby="paper-export-title">
       <header class="paper-export-head">
         <div><span class="paper-export-kicker">EVERFLOW PDF</span><h2 id="paper-export-title">生成试卷 PDF <i class="paper-beta-badge">内测 Beta*</i></h2><p>使用当前试卷直接排版，不影响正在进行的答题。</p></div>
-        <button class="paper-export-close" type="button" data-export-close aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        <button class="paper-export-close" type="button" data-export-close aria-label="关闭"><svg data-lucide="x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></button>
       </header>
       <div class="paper-export-preset">
-        <div class="paper-export-file-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 3v5h4"/></svg></div>
-        <div class="paper-export-preset-copy"><b>exam-A4 · 组卷导出</b><span>按需附带答案与解析</span></div><em>PDF</em>
+        <div class="paper-export-file-icon"><svg data-lucide="file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg></div>
+        <div class="paper-export-preset-copy"><b>exam-A4 · 组卷导出</b><span>A4 · 原有 Everflow 排版内核</span></div><em>PDF</em>
       </div>
       <fieldset class="paper-layout-picker" data-export-layout-picker>
         <legend>排版方式</legend>
-        <label class="paper-layout-option"><input type="radio" name="pdf-layout" value="compact" data-export-layout-input checked><span class="paper-layout-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10M7 10h10M7 14h10M7 18h7"/></svg></span><span><b>紧凑版</b><small>减少题间距，适合刷题与节省纸张</small></span><i>推荐</i></label>
-        <label class="paper-layout-option"><input type="radio" name="pdf-layout" value="spacious" data-export-layout-input><span class="paper-layout-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10M7 10h10M7 18h10"/></svg></span><span><b>留空版</b><small>每题后约 25mm 书写空间</small></span><i>书写</i></label>
+        <label class="paper-layout-option"><input type="radio" name="pdf-layout" value="compact" data-export-layout-input checked><span class="paper-layout-mark"><svg data-lucide="list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h.01" /><path d="M3 18h.01" /><path d="M3 6h.01" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M8 6h13" /></svg></span><span><b>紧凑版</b><small>减少题间距，适合刷题与节省纸张</small></span><i>推荐</i></label>
+        <label class="paper-layout-option"><input type="radio" name="pdf-layout" value="spacious" data-export-layout-input><span class="paper-layout-mark"><svg data-lucide="list-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 12H3" /><path d="M16 6H3" /><path d="M16 18H3" /><path d="M21 12h-6" /></svg></span><span><b>留空版</b><small>每题后约 25mm 书写空间</small></span><i>书写</i></label>
       </fieldset>
-      <label class="paper-answer-option"><input type="checkbox" data-export-answers><span><b>附带答案与解析</b><small>勾选后接在试题末尾，题号与试题一致；不勾选只导出试题</small></span></label>
+      <fieldset class="paper-mode-picker" data-export-mode-picker>
+        <legend>导出内容</legend>
+        <label><input type="radio" name="pdf-mode" value="questions" checked data-export-mode><span>仅题目</span></label>
+        <label><input type="radio" name="pdf-mode" value="append" data-export-mode><span>卷末解析</span></label>
+        <label><input type="radio" name="pdf-mode" value="separate" data-export-mode disabled><span>题答分册</span></label>
+      </fieldset>
+      <p class="paper-pair-note" data-export-pair-note role="status">分册服务尚未确认可用；当前支持原有单 PDF 导出。</p>
+      <input type="checkbox" data-export-answers hidden aria-hidden="true" tabindex="-1">
+      <details class="paper-book-options" data-export-book-options hidden>
+        <summary><span>高级排版设置</span><span data-export-book-count>7 项启用</span></summary>
+        <p>分册采用详细解析；两册保持统一题序。</p>
+        <div class="paper-book-flags"><label><input type="checkbox" data-book-flag="cover" checked><span>封面</span></label><label><input type="checkbox" data-book-flag="contents" checked><span>目录</span></label><label><input type="checkbox" data-book-flag="duplex" checked><span>奇偶页排版</span></label><label><input type="checkbox" data-book-flag="keepQuestion" checked><span>题干与选项同页</span></label><label><input type="checkbox" data-book-flag="evenPages" checked><span>偶数页补齐</span></label><label><input type="checkbox" data-book-flag="source" checked><span>真题来源</span></label><label><input type="checkbox" data-book-flag="quickKey" checked><span>选择题快对表</span></label></div>
+      </details>
       <div class="paper-export-access" data-export-access hidden>
-        <span class="paper-export-access-icon" aria-hidden="true">◆</span>
+        <span class="paper-export-access-icon" aria-hidden="true"><svg data-lucide="shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg></span>
         <div><b data-export-access-title>会员专属导出</b><small data-export-access-copy>登录并开通有效会员后可生成 PDF。</small></div>
         <a data-export-access-action href="../membership/">查看会员</a>
       </div>
@@ -120,6 +132,10 @@
         <small>按当前队列与编译节点估算，实际时间会随负载自动调整。</small>
       </div>
       <p class="paper-export-message" data-export-message>默认仅生成题目页；可选择在末尾附带答案与解析。</p><p class="paper-export-beta-note"><b>* 内测说明：</b>PDF 在线排版与生成仍处于 Beta 测试阶段，少数题目可能出现排版差异；如生成失败，可重新提交并反馈。</p>
+      <section class="paper-pair-results" data-export-pair-results hidden aria-label="分册下载">
+        <a data-export-questions-link target="_blank" rel="noopener noreferrer"><strong>试题册</strong><small>A4 · 不含答案</small><span aria-hidden="true"><svg data-lucide="download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></svg></span></a>
+        <a data-export-solutions-link target="_blank" rel="noopener noreferrer"><strong>答案册</strong><small>详细解析</small><span aria-hidden="true"><svg data-lucide="download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></svg></span></a>
+      </section>
       <footer class="paper-export-footer">
         <button class="paper-export-secondary" type="button" data-export-background hidden>后台生成</button>
         <button class="paper-export-primary" type="button" data-export-start>开始生成</button>
@@ -134,16 +150,16 @@
       <span class="paper-export-task-dot" data-export-task-dot aria-hidden="true"></span>
       <span class="paper-export-task-copy"><b data-export-task-label>PDF 生成中</b><small data-export-task-detail>后台任务正在处理</small></span>
       <strong data-export-task-time>—</strong>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      <svg data-lucide="chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6" /></svg>
     </button>
   </div>
 </main>
 
 <footer class="footer"><div class="wrap footer-inner"><span>© 2026 Everflow · 彼时流年若水</span><span>408 真题 · Relax1000 · 错题组卷</span></div></footer>
-<script src="../assets/js/site-runtime-v2.js?v=20260904-stable2"></script>
+<script src="../assets/js/site-runtime-v2.js?v=20261206-lucide"></script>
 <script src="../assets/js/cloud-config.js"></script>
 <script type="module" src="../assets/js/cloud.js"></script>
 <script src="../assets/js/zhenti-data-overlay.js?v=20260904-editor1"></script>
-<script type="module" src="../assets/js/paper-builder.js?v=20260929-answers1"></script>
+<script type="module" src="../assets/js/paper-builder.js?v=20261206-export-center"></script>
 </body>
 </html>

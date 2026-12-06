@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <script src="/assets/js/site-boot-v1.js?v=20260904-stable2"></script>
+  <script src="/assets/js/site-boot-v1.js?v=20261206-lucide"></script>
   <meta name="description" content="Everflow 408 题库：历年真题、Relax1000 与速刷卡片">
   <title>题库 · Everflow</title>
   <link rel="icon" href="../assets/everflow-icon.svg">
@@ -27,11 +27,11 @@
 <header class="topbar">
   <div class="wrap nav">
     <a class="brand" href="../"><img src="../assets/everflow-icon.svg" alt="Everflow"><span>Everflow<small>彼时流年若水</small></span></a>
-    <nav class="links"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/></svg></button></nav>
-    <button class="icon-btn menu-btn" data-menu aria-label="菜单"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <nav class="links"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></button></nav>
+    <button class="icon-btn menu-btn" data-menu aria-label="菜单"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></svg></button>
   </div>
 </header>
-<div class="mobile-panel"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/></svg></button></div>
+<div class="mobile-panel"><button class="icon-btn" data-theme aria-label="切换主题"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></button></div>
 
 <main class="wall-app" data-wall-root aria-busy="true">
   <section class="wall-subject-bar" aria-label="408 真题模式">
@@ -86,8 +86,8 @@
       <div class="modal-title-wrap"><span class="modal-dot"></span><h2 id="modal-title"><span data-modal-year>2026</span>年 第<span data-modal-question>1</span>题</h2><span class="modal-tag" data-modal-point>数据结构</span><span class="modal-tag" data-modal-type>选择题</span></div>
       <div class="modal-status-actions">
         <button type="button" data-modal-status="mastered">熟练</button><button type="button" data-modal-status="fuzzy">模糊</button><button type="button" data-modal-status="weak">不会</button>
-        <button class="modal-clear ui-icon-only" type="button" data-modal-status="" title="清除标记" aria-label="清除标记"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 20-4-4L14.5 4.5a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3L9 20Z"/><path d="m11 8 5 5M7 20h13"/></svg></button>
-        <button class="modal-close ui-icon-only" type="button" data-modal-close aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <button class="modal-clear ui-icon-only" type="button" data-modal-status="" title="清除标记" aria-label="清除标记"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" /><path d="M22 21H7" /><path d="m5 11 9 9" /></svg></button>
+        <button class="modal-close ui-icon-only" type="button" data-modal-close aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></button>
       </div>
     </header>
     <div class="question-paper">
@@ -97,13 +97,13 @@
     </div>
     <footer class="modal-footer">
       <div class="modal-tools">
-        <button class="ui-iconized" type="button" data-tool="analysis"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z"/></svg><span>看解析</span></button>
-        <button class="ui-iconized" type="button" data-tool="note"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg><span>笔记</span></button>
-        <button class="ui-iconized" type="button" data-tool="timer"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-timer-text>计时</span></button>
+        <button class="ui-iconized" type="button" data-tool="analysis"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg><span>看解析</span></button>
+        <button class="ui-iconized" type="button" data-tool="note"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg><span>笔记</span></button>
+        <button class="ui-iconized" type="button" data-tool="timer"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg><span data-timer-text>计时</span></button>
       </div>
       <div class="modal-nav">
-        <button class="ui-iconized" type="button" data-prev-question><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>上一题</span></button>
-        <button class="ui-iconized" type="button" data-next-question><span>下一题</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        <button class="ui-iconized" type="button" data-prev-question><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg><span>上一题</span></button>
+        <button class="ui-iconized" type="button" data-next-question><span>下一题</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>
       </div>
     </footer>
   </section>
@@ -111,7 +111,7 @@
 
 <div class="paper-session" data-paper-session hidden>
   <header class="paper-session-head">
-    <div class="paper-session-title"><button class="ui-iconized" type="button" data-paper-exit><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg><span>退出整套</span></button><div><span>408 整套真题</span><strong><span data-paper-year>2026</span> 年全国硕士研究生招生考试</strong></div></div>
+    <div class="paper-session-title"><button class="ui-iconized" type="button" data-paper-exit><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg><span>退出整套</span></button><div><span>408 整套真题</span><strong><span data-paper-year>2026</span> 年全国硕士研究生招生考试</strong></div></div>
     <div class="paper-session-meta"><span>进度 <b data-paper-progress>0/47</b></span><span>用时 <b data-paper-timer>00:00:00</b></span></div>
   </header>
   <div class="paper-session-body">
@@ -127,7 +127,7 @@
       <section class="paper-session-note"><label for="paper-note">本题复盘笔记</label><textarea id="paper-note" data-paper-note rows="4" placeholder="记录本题易错点、知识点或二刷提醒……"></textarea><span data-paper-note-state>本机自动保存</span></section>
       <footer class="paper-question-footer">
         <div class="paper-status-actions"><span>掌握状态：</span><button type="button" data-paper-status="mastered">熟练</button><button type="button" data-paper-status="fuzzy">模糊</button><button type="button" data-paper-status="weak">不会</button><button type="button" data-paper-status="">清除</button></div>
-        <div class="paper-nav"><button class="ui-iconized" type="button" data-paper-prev><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>上一题</span></button><button class="ui-iconized" type="button" data-paper-next><span>下一题</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+        <div class="paper-nav"><button class="ui-iconized" type="button" data-paper-prev><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg><span>上一题</span></button><button class="ui-iconized" type="button" data-paper-next><span>下一题</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button></div>
       </footer>
     </main>
   </div>

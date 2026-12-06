@@ -1,0 +1,59 @@
+name: Exam export center regression
+on:
+  pull_request:
+    paths:
+      - 'tools/pdf/**'
+      - 'site/assets/js/site-boot-v1.js'
+      - 'site/assets/js/site-runtime-v2.js'
+      - 'site/assets/js/workspace-icons-v1.js'
+      - 'site/assets/js/paper-builder.js'
+      - 'site/assets/css/paper-builder.css'
+      - 'site/**/*.html'
+      - 'scripts/audit-ui-icons.py'
+      - 'site/assets/icons/**'
+      - '.github/workflows/exam-export-center-ci.yml'
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shared SVG icon and export scripts
+        run: |
+          node --check site/assets/js/site-boot-v1.js
+          node --check site/assets/js/site-runtime-v2.js
+          node --check site/assets/js/workspace-icons-v1.js
+          node --input-type=module --check < site/assets/js/paper-builder.js
+          test -s site/assets/icons/LUCIDE-LICENSE.txt
+          python3 scripts/audit-ui-icons.py
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull existing compiler environment
+        run: docker pull ghcr.io/everflowcn/everflow-pdf-worker:latest
+      - name: Compile matched books and validate PDFs
+        run: |
+          mkdir -p /tmp/pdf-verification
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/app:ro" \
+            -v "/tmp/pdf-verification:/tmp/pdf-verification" \
+            -w /app ghcr.io/everflowcn/everflow-pdf-worker:latest \
+            bash -lc 'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tools/pdf python3 tools/pdf/test_export_center.py -v && PYTHONPATH=tools/pdf python3 tools/pdf/test_export_delivery.py -v && PYTHONPATH=tools/pdf python3 tools/pdf/test_worker.py -v'
+      - name: Make generated verification files readable by the runner
+        if: always()
+        run: sudo chmod -R a+rX /tmp/pdf-verification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exam-export-book-verification
+          path: |
+            /tmp/pdf-verification/export-pair/questions/export-book.pdf
+            /tmp/pdf-verification/export-pair/answers/export-book.pdf
+            /tmp/pdf-verification/export-pair/*/cover-*.png
+            /tmp/pdf-verification/export-pair/*.zip
+          retention-days: 3

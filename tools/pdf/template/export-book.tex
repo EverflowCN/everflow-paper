@@ -1,0 +1,57 @@
+% Body-only entry derived from the user's mixed-A4 template and 85-paper edition.
+\documentclass{core/examzh/exam-zh}
+\usepackage{graphicx,etoolbox}
+\def\EverflowOutputKind{exam}
+\newif\ifEverflowExamZH\EverflowExamZHtrue
+\providecommand{\publicationunittitle}[1]{}
+\providecommand{\questiongroup}[1]{}
+\providecommand{\examsectionnote}[1]{\par\noindent\textbf{#1}\par}
+\newif\ifExportCover
+\newif\ifExportContents
+\newif\ifExportDuplex
+\newif\ifExportEvenPages
+\newif\ifExportAnswers
+\input{book-settings.tex}
+\input{settings.tex}
+\input{00-user-config/04-question-layout.tex}
+\input{00-user-config/05-watermark-config.tex}
+\input{90-core/everflow-question-core.sty}
+\input{90-core/everflow-watermark-core.sty}
+\ExplSyntaxOn
+\int_if_exist:NF \l__examzh_tmp_int {\int_new:N \l__examzh_tmp_int}
+\ExplSyntaxOff
+\examsetup{page/size=a4paper,font=termes,math-font=termes,page/head-content={Everflow·彼时流年若水},page/foot-content={第;页（共;页）}}
+\AtEndPreamble{\geometry{paper=a4paper,top=16mm,bottom=12mm,left=20mm,right=20mm,headheight=14pt,headsep=2.5mm,footskip=5.3mm}}
+\AtEndPreamble{\ifExportDuplex\geometry{twoside,inner=22mm,outer=18mm}\else\geometry{asymmetric,left=20mm,right=20mm}\fi}
+\begin{document}
+\ifExportCover
+  \thispagestyle{empty}
+  \null\vfill
+  \begin{center}
+    {\heiti\Huge\PaperTitle\par}
+    \vspace{10mm}
+    {\heiti\Large\ifExportAnswers 参考答案与解析\else 试题册\fi\par}
+    \vspace{18mm}
+    {\large Everflow\par}
+  \end{center}
+  \vfill\null\clearpage
+\fi
+\ifExportContents
+  \tableofcontents
+  \clearpage
+\fi
+\ifExportAnswers
+  \begin{center}\heiti\large\PaperTitle\quad 参考答案与解析\end{center}
+  \input{answers.tex}
+\else
+  \begin{center}\heiti\large\PaperTitle\end{center}
+  \addcontentsline{toc}{section}{试题正文}
+  \begin{qitems}
+  \input{questions.tex}
+  \end{qitems}
+\fi
+\ifExportEvenPages
+  \clearpage
+  \ifodd\value{page}\else\null\thispagestyle{empty}\clearpage\fi
+\fi
+\end{document}
