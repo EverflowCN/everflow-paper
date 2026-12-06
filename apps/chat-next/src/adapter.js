@@ -10,7 +10,7 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
  if(mode!=='chat'){
   const {rows,failures}=await findQuestions(query,scope,abortSignal);
   if(!rows.length){yield {content:[{type:'text',text:'未找到符合条件的题目。'+(failures?' 部分题库读取失败。':'')}]};return}
-  source=rows.map((q,i)=>'### '+(i+1)+'. '+q.title+' 第'+q.number+'题\n'+q.verification+(q.hasDiagram?' · 含图，请核对原图':'')+'\n\n'+q.stem+'\n\n'+q.options+(q.link?'\n\n[打开原题]('+q.link+')':'')).join('\n\n---\n\n');
+  source=rows.map((q,i)=>'### '+(i+1)+'. '+q.title+' 第'+q.number+'题\n'+q.verification+(q.hasDiagram?' · 含图，请核对原图':'')+'\n\n'+q.stem+'\n\n'+q.options.split('\n').map(line=>line.trim()).filter(Boolean).join('  \n')+(q.link?'\n\n[打开原题]('+q.link+')':'')).join('\n\n---\n\n');
   if(mode==='search'||rows.length!==1){yield {content:[{type:'text',text:(mode==='solve'?'找到多道题，请补充准确题号。':'检索到 '+rows.length+' 道题。')+'\n\n'+source}]};return}
   source+='\n\n参考答案：'+(rows[0].answer||'无')+'\n参考解析：'+(rows[0].analysis||'无');
  }
