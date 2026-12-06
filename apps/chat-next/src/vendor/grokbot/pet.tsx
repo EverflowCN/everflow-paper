@@ -312,7 +312,7 @@ export function GrokbotFigure({ petState, data, simHolder }: FigureProps) {
 type AppListener = (a: AppearanceState) => void
 
 let _appearance: AppearanceState = (() => {
-  const saved = lsGet<Partial<AppearanceState>>('appearance', {} as any)
+  const saved = lsGet<Partial<AppearanceState>>('appearance', {} as any) || {}
   const shapeOk = SHAPES.some((s) => s[0] === saved.shape)
   const colorOk = COLORS.some((c) => c[2] === saved.color)
   return {
@@ -769,6 +769,7 @@ export function PetView({ store, ctx }: PetViewProps) {
   const hidePet = () => { stopFlight(); setMenu(null); setHovering(false); if (soundOnRef.current) playSound('bye'); setVisible(false); setBubbleOpen(false); lsSet('visible', false) }
   const showPet = () => { setVisible(true); lsSet('visible', true); if (soundOnRef.current) { getAudio(); playSound('pet') } }
 
+  useEffect(()=>{if(!action.name)return;const id=window.setTimeout(()=>setAction({name:'',until:0}),Math.max(0,action.until-Date.now()));return()=>window.clearTimeout(id)},[action]);
   const nowRender = Date.now()
   const actionActive = action.name !== '' && action.until > nowRender
   const petState = flying ? 'surprised'
