@@ -1,6 +1,7 @@
 import {readServerSentEvents} from '../../../site/chat/deepseek-adapter.js';
 import {providerKind,balanceRequest,parseBalance} from '../../../site/chat/providers.js';
 import {findQuestions} from './bank.js';
+import {questionCard} from './question-card.js';
 export {providerKind};
 export function endpoint(base){const u=new URL(base);const loop=['localhost','127.0.0.1','[::1]'].includes(u.hostname);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&loop)))throw Error('只允许 HTTPS 或本机 HTTP 地址');return u.href.replace(/\/+$/,'')+(u.pathname.replace(/\/+$/,'').endsWith('/chat/completions')?'':'/chat/completions')}
 function headers(key){return {'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})}}
@@ -42,13 +43,13 @@ export function makeAdapter(getConfig){return {async *run({messages,abortSignal}
   const {rows,failures}=await findQuestions(query,scope,abortSignal);
   if(!rows.length){yield {content:[{type:'text',text:'未找到符合条件的题目。'+(failures?' 部分题库读取失败。':'')}]};return}
   source=rows.map((q,i)=>'### '+(i+1)+'. '+q.title+' 第'+q.number+'题\n'+q.verification+(q.hasDiagram?' · 含图，请核对原图':'')+'\n\n'+q.stem+'\n\n'+q.options.split('\n').map(line=>line.trim()).filter(Boolean).join('  \n')+(q.link?'\n\n[打开原题]('+q.link+')':'')).join('\n\n---\n\n');
-  if(mode==='search'||rows.length!==1){yield {content:[{type:'text',text:(mode==='solve'?'找到多道题，请补充准确题号。':'检索到 '+rows.length+' 道题。')+'\n\n'+source}]};return}
+  if(mode==='search'||rows.length!==1){yield {content:[{type:'text',text:(mode==='solve'?'找到多道题，请补充准确题号。':'检索到 '+rows.length+' 道题。')+(failures?' 部分题库未能读取。':'')},...rows.map(q=>({type:'data',name:'evera-question',data:questionCard(q)}))]};return}
   source+='\n\n参考答案：'+(rows[0].answer||'无')+'\n参考解析：'+(rows[0].analysis||'无');
  }
  if(!p?.model)throw Error('请先选择或设置模型');
  const selected=messages.filter(m=>m.role==='user'||m.role==='assistant').slice(-14);
  let remaining=8*1024*1024,remainingCount=4;
- const outgoing=selected.map(m=>({role:m.role,content:m.content.filter(c=>c.type==='text').map(c=>c.text).join('\n').slice(0,24000)}));
+ const outgoing=selected.map(m=>({role:m.role,content:m.content.map(c=>c.type==='text'?c.text:c.type==='data'&&c.name==='evera-question'?'题库资料：'+c.data.title+' 第'+c.data.number+'题\n'+c.data.stem+'\n'+c.data.options.map(o=>o.label+'. '+o.text).join('\n'):'').filter(Boolean).join('\n').slice(0,24000)}));
  for(let i=selected.length-1;i>=0;i--){
   if(selected[i].role!=='user')continue;
   const images=imageParts(selected[i]);
