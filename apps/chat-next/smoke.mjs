@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {diagramSource} from './src/diagram-rules.js';
 import {extractArtifacts,artifactFilename} from './src/artifacts.js';
 import {thinkingParams,supportsThinking} from './src/thinking.js';
 import {buildContext,quotedDraft} from './src/context-window.js';
@@ -23,6 +24,24 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+
+ assert(diagramSource('flowchart TD\n A[开始] --> B{判断}\n B --> C[结束]'));
+ assert(diagramSource('gantt\n dateFormat YYYY-MM-DD\n section 复习\n 数学 :a, 2026-12-06, 3d'));
+ assert.equal(diagramSource('%%{init: {"securityLevel":"loose"}}%%\nflowchart TD\nA-->B'),null);
+ assert.equal(diagramSource('flowchart TD\n A --> B\n click A "https://example.invalid"'),null);
+ assert.equal(diagramSource('gantt\n dateFormat YYYY-MM-DD\n A :2026-12-06, 999999d'),null);
+ const merPage=await browser.newPage({viewport:{width:1100,height:850}});
+ try{
+  await merPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'Mermaid 测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  const fence=String.fromCharCode(96).repeat(3),body=fence+'mermaid\nflowchart TD\n A[开始] --> B{判断}\n B -->|是| C[结束]\n'+fence+'\n\n'+fence+'mermaid\ngantt\n dateFormat YYYY-MM-DD\n section 复习\n 数学 :a, 2026-12-06, 3d\n 408 :b, after a, 2d\n'+fence;
+  await merPage.route('**/v1/chat/completions',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:body}}]})}));
+  await merPage.goto(origin+'/chat-next/');await merPage.getByRole('textbox',{name:'输入问题'}).fill('流程图和甘特图');await merPage.getByRole('button',{name:'发送',exact:true}).click();
+  const previews=merPage.locator('.mermaid-preview');await previews.first().waitFor();assert.equal(await previews.count(),2);
+  for(let i=0;i<2;i++){const p=previews.nth(i);await p.getByRole('button',{name:'渲染图表'}).click();const fr=p.locator('iframe');await fr.waitFor();assert.equal(await fr.getAttribute('sandbox'),'allow-scripts');await p.frameLocator('iframe').locator('#diagram svg').waitFor({timeout:30000});assert.equal(await p.frameLocator('iframe').locator('#diagram svg').count(),1)}
+  await merPage.screenshot({path:'test-results/mermaid-rendering.png'});
+ }finally{await merPage.close()}
+ console.log('Mermaid: bounded syntax, local sandbox renderer, flowchart and Gantt passed');
+
 
  const richFence=String.fromCharCode(96).repeat(3);
  const quizSpec={version:1,type:'quiz',title:'极限题卡校验',stem:'求极限 $\\lim_{x\\to0}\\frac{\\sin x-x}{x^3}$',options:['$-\\frac{1}{6}$','$\\frac{1}{6}$','$0$','$-\\frac13$'],answer:0,explanation:'泰勒展开 $\\sin x=x-\\frac{x^3}{6}+o(x^3)$'};
