@@ -8,12 +8,8 @@
   html.dataset.everaBoot='stable2';
   html.style.colorScheme=dark?'dark':'light';
 
-  const icons={
-    menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
-    moon:'<path d="M21 12.8A8 8 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/>',
-    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
-    close:'<path d="M18 6 6 18M6 6l12 12"/>'
-  };
+  // Lucide 0.468.0 · /assets/icons/LUCIDE-LICENSE.txt
+  const icons={"menu":"<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" /><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\" /><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\" />","moon":"<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\" />","sun":"<circle cx=\"12\" cy=\"12\" r=\"4\" /><path d=\"M12 2v2\" /><path d=\"M12 20v2\" /><path d=\"m4.93 4.93 1.41 1.41\" /><path d=\"m17.66 17.66 1.41 1.41\" /><path d=\"M2 12h2\" /><path d=\"M20 12h2\" /><path d=\"m6.34 17.66-1.41 1.41\" /><path d=\"m19.07 4.93-1.41 1.41\" />","close":"<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />"};
   const icon=name=>`<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[name]||icons.moon}</svg>`;
   const items=[
     {href:'/',label:'首页',match:p=>p==='/'},
