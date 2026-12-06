@@ -18,7 +18,21 @@ try{
   try{
   await page.goto(origin+'/chat-next/');await page.getByRole('heading',{name:'今天，想弄懂什么？'}).waitFor();
   const input=page.getByRole('textbox',{name:'输入问题'});await input.fill('2026年408第8题');
-  await page.getByRole('combobox',{name:'学习模式'}).selectOption('search');
+  assert.equal(await page.locator('select').count(),0,'native select must not return');
+  await page.getByRole('button',{name:'选择模型服务'}).click();
+  await page.getByRole('dialog',{name:'选择模型服务'}).waitFor();
+  const filter=page.getByRole('textbox',{name:'搜索模型服务'});
+  await filter.fill('no-matching-profile');
+  await page.getByText('没有匹配的模型服务。').waitFor();
+  await filter.fill('');
+  await page.getByRole('group',{name:'可用模型服务'}).getByRole('button').first().waitFor();
+  await page.screenshot({path:'test-results/model-picker-'+width+'.png',fullPage:true});
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog',{name:'选择模型服务'}).waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'题库检索',exact:true}).click();
+  await page.getByRole('group',{name:'题库范围'}).getByRole('button',{name:'408',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'题库检索',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('group',{name:'题库范围'}).getByRole('button',{name:'408',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'发送',exact:true}).click();
   await page.getByText(/检索到 \d+ 道题/).first().waitFor({timeout:30000});
   const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,composer:document.querySelector('.composer').getBoundingClientRect().toJSON()}));
