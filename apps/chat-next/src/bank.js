@@ -1,4 +1,5 @@
 import {questionCard} from './question-card.js';
+import {studySummary} from './study-dashboard.js';
 const subjectNames={ds:'数据结构',co:'计算机组成原理',os:'操作系统',cn:'计算机网络'};
 let bank=[],imported=[],loaded=new Set();
 function read(k,d){try{return JSON.parse(localStorage.getItem(k)||'null')??d}catch{return d}}
@@ -80,4 +81,44 @@ export async function targetedPractice(signal){
  const topics=[...groups].map(([topic,rows])=>({topic,count:rows.length,missed:rows.reduce((n,q)=>n+q.missed,0),rows:rows.sort((a,b)=>b.mastery-a.mastery||b.missed-a.missed||b.year-a.year||a.number-b.number)})).sort((a,b)=>b.count-a.count||b.missed-a.missed||a.topic.localeCompare(b.topic));
  const rows=[];for(let round=0;rows.length<6&&round<eligible.length;round++){let added=false;for(const t of topics){if(t.rows[round]){rows.push(t.rows[round]);added=true;if(rows.length===6)break}}if(!added)break}
  return {rows,recordCount:wrong.length,eligibleCount:eligible.length,failures,topics:topics.map(({topic,count})=>({topic,count}))};
+}
+
+
+// Summaries are computed locally. Only bounded structured statistics and
+// verified sample question text may be sent after an explicit analysis request.
+export async function localStudyReview(scope,signal){
+ const include408=scope!=='math2',includeMath=scope!=='408';
+ let index={},indexMissing=false;
+ if(include408){try{index=await getTopicIndex()}catch{indexMissing=true}}
+ if(signal.aborted)throw new DOMException('Stopped','AbortError');
+ const summary=studySummary(localStorage,index);
+ const lines=['## 本地学习记录','仅统计当前浏览器已保存的记录，不代表所有线下练习。'];
+ let rows=[],count=0;
+ if(include408){
+  const s=summary.wall;count+=s.answered;
+  lines.push('### 408 真题库','已作答 '+s.answered+' 道；最近一次正确 '+s.correct+' 道、错误 '+s.wrong+' 道；最近一次正确率 '+(s.latestRate===null?'暂无':(s.latestRate*100).toFixed(1)+'%')+'。','有完整次数统计的 '+s.attemptRecords+' 道题累计作答 '+s.attempts+' 次、正确 '+s.correctAttempts+' 次。');
+  if(indexMissing)lines.push('考点索引读取失败，不能准确按考点归类。');
+  else if(summary.chapters.length)lines.push('按错题数排序的考点（最多12项）：'+summary.chapters.slice(0,12).map(t=>t.topic+' '+t.wrong+'/'+t.answered+' 错').join('；')+'。');
+  const result=await targetedPractice(signal);rows=result.rows;
+  if(result.recordCount)lines.push('选择题当前错题 '+result.recordCount+' 道；其中符合自动判分条件的题 '+result.eligibleCount+' 道，本次最多展示6道样题。'+(result.failures?'部分题库读取失败。':''));
+ }
+ if(includeMath){
+  let correct=0,wrong=0,judgedPapers=0,invalid=false;
+  try{
+   const raw=localStorage.getItem('everflow-math-papers-progress-v1');
+   const records=raw===null?{}:JSON.parse(raw);
+   if(!records||typeof records!=='object'||Array.isArray(records))throw Error();
+   for(const [id,record] of Object.entries(records)){
+    if(!/^\d{4}-math2-[a-z0-9_-]+-\d+$/i.test(id)||!record||typeof record!=='object')continue;
+    const judgments=record.judgements;if(!judgments||typeof judgments!=='object'||Array.isArray(judgments))continue;
+    const vals=Object.values(judgments),c=vals.filter(v=>v==='correct').length,w=vals.filter(v=>v==='wrong').length;
+    if(c+w)judgedPapers++;correct+=c;wrong+=w;
+   }
+  }catch{invalid=true}
+  count+=correct+wrong;
+  lines.push('### 数学二套题自判记录',invalid?'本地记录格式异常，未能统计。':'已自判 '+(correct+wrong)+' 道（'+judgedPapers+' 套涉及判分）；自判正确 '+correct+' 道、自判错误 '+wrong+' 道。自判不是客观自动评分，尚未关联具体数学二错题题面。');
+ }
+ if(summary.issues)lines.push('部分异常格式记录已跳过；未修改原数据。');
+ if(!count)lines.push('暂无所选范围内的有效判分记录，请先在题库作答并判分。');
+ return {text:lines.join('\n\n'),rows,count};
 }

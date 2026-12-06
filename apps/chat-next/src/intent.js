@@ -26,3 +26,26 @@ export function resolveStudyIntent({mode,scope='all',query='',hasImage=false}){
  if(search&&!conflicting&&(is408||isMath||explicitScope))return {mode:'search',scope:resolved};
  return {mode:'chat',scope};
 }
+
+
+// Resolve only explicit study requests or short follow-ups to the immediately
+// preceding user request. Ordinary chat never scans personal study records.
+export function resolveStudyRequest({mode,scope='all',query='',previousQuery='',hasImage=false}){
+ const q=String(query).normalize('NFKC').trim(),prior=String(previousQuery).normalize('NFKC').trim();
+ const follow=/^(?:你|那你|帮我|请你|继续)?\s*(?:再)?(?:查一下|查一查|查查|查询一下|查找一下|看看|看一下|分析一下|分析下|复盘一下|继续分析|讲解一下|继续讲解|怎么做|如何做|继续)[。！？?]?$/.test(q);
+ const study=/错题|错题本|学习记录|练习记录|答题记录|学习情况|学习进度|正确率|薄弱考点|掌握情况|学习统计|收藏题/;
+ const isPriorQuestion=/(?:19|20)\d{2}.*(?:第\s*)?\d{1,2}\s*(?:题|小题)/.test(prior)&&/408|数学二|数二/.test(prior);
+ const text=follow&&(study.test(prior)||isPriorQuestion)?prior+' '+q:q;
+ const analysis=/分析|复盘|总结|诊断|评估|薄弱|掌握情况|学习建议|怎么复习|如何复习/.test(q)||follow&&/分析|复盘|总结|诊断|评估/.test(prior);
+ const math=/数学二|数二/.test(text),computer=/408|数据结构|计组|计算机组成原理|操作系统|计网|计算机网络/.test(text);
+ const baseIntent=resolveStudyIntent({mode,scope,query:q,hasImage});
+ if(baseIntent.scope==='targeted'&&!analysis)return {...baseIntent,query:q};
+ const personal=study.test(text)&&!/如何建立|什么是|怎么建立|怎么制作|如何制作|如何设计|怎么设计|如何实现|怎么实现/.test(text);
+ if(!hasImage&&mode!=='chat'&&personal){
+  const reviewScope=math&&!computer?'math2':computer&&!math?'408':scope==='math2'||scope==='408'?scope:'all';
+  if(analysis||mode==='solve')return {mode:'review-ai',scope:reviewScope,query:text};
+  return {mode:'review',scope:reviewScope,query:text};
+ }
+ const resolved=resolveStudyIntent({mode,scope,query:text,hasImage});
+ return {...resolved,query:follow&&isPriorQuestion&&resolved.mode==='search'?prior:text};
+}
