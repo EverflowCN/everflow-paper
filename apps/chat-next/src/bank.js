@@ -23,3 +23,32 @@ function search(query,scope){const info=queryInfo(query,scope);({query}=info);co
  const records=read('everflow-408-zhenti-wall-v1',{});const scoped=q=>subject==='wrong'?q.subject==='408'&&records[q.year+'-'+q.number]?.correct===false:subject==='favorite'?q.subject==='408'&&records[q.year+'-'+q.number]?.favorite===true:subject==='all'?q.subject!=='simulation':subject==='simulation'?(q.subject==='simulation'||(q.subject==='math2'&&q.year===2027)):q.subject===subject;return [...bank,...imported].filter(q=>scoped(q)&&(!y||q.year===y)&&(!n||q.number===n)&&(!series||q.title.includes(series))&&(!setNo||q.title.replace(/\s/g,'').includes('第'+setNo+'套'))).map(q=>{const hay=[q.title,q.topic,q.stem,q.options].join(' ').toLowerCase();let score=tokens.reduce((v,t)=>v+(hay.includes(t)?t.length:0)+(q.topic.toLowerCase().includes(t)?t.length*2:0),0);return {q,score:tokens.length&&!score?0:score+(y?5:0)+(n?10:0)+(series?3:0)+(setNo?3:0)}}).filter(({score})=>score>0||(!tokens.length&&!y&&!n&&(scope==='wrong'||scope==='favorite'||scope==='simulation'))).sort((a,b)=>b.score-a.score).slice(0,8).map(x=>x.q)}
 
 export async function findQuestions(query,scope,signal){const resolved=queryInfo(query,scope).subject;const failures=await loadBank(resolved,query,signal);if(signal.aborted)throw new DOMException('Stopped','AbortError');return {rows:search(query,resolved),failures}}
+
+
+// Related results are derived only from the real question bank. Chapter labels
+// are a coarse classification, not proof of an identical solution method.
+function terms(s){const normalized=String(s||'').normalize('NFKC').toLowerCase();const found=normalized.match(/[a-z][a-z0-9]{1,}|[\u4e00-\u9fff]{2,}/g)||[];return new Set(found.flatMap(t=>/^[\u4e00-\u9fff]+$/.test(t)?Array.from({length:t.length-1},(_,i)=>t.slice(i,i+2)):[t]).filter(t=>!['下列','关于','正确','错误','最大','最小','可以','的是','一个','以下','其中','分别','选项','的是','结点'].includes(t)))}
+function overlap(a,b){const common=[...a].filter(x=>b.has(x)).length;return common/Math.sqrt(Math.max(1,a.size*b.size))}
+let topicIndexPromise;
+async function getTopicIndex(){if(!topicIndexPromise)topicIndexPromise=getJSON('/data/zhenti/topic-index.json').then(d=>d.years||{}).catch(e=>{topicIndexPromise=null;throw e});return topicIndexPromise}
+export async function relatedQuestions(source,signal){
+ const is408=source.subject==='408'||/^\d{4}年408真题$/.test(source.title);
+ const isMath=source.subject==='math2'&&source.year>=2009&&source.year<=2025;
+ if(!is408&&!isMath)return {rows:[],reason:'当前题源暂无可核对的同考点索引'};
+ const failures=await loadBank(is408?'408':'math2','',signal);
+ if(signal.aborted)throw new DOMException('Stopped','AbortError');
+ let index={};if(is408){try{index=await getTopicIndex()}catch{return {rows:[],reason:'考点索引暂不可用'}}}
+ const topic=is408?index[source.year]?.[source.number]:source.topic;
+ const validTopic=topic&&topic!=='待归类';
+ if(!validTopic)return {rows:[],reason:'当前题目尚无明确考点标签'};
+ const words=terms(source.stem+' '+(Array.isArray(source.options)?source.options.map(o=>o.text).join(' '):String(source.options||'')));
+ const unique=new Map();
+ for(const q of bank){if(q.subject!==(is408?'408':'math2')||q.year===source.year||q.number<1||!q.stem||(!is408&&q.year>2025))continue;
+ const candidateTopic=is408?index[q.year]?.[q.number]:q.topic;
+ if(candidateTopic!==topic)continue;
+ const score=overlap(words,terms(q.stem+' '+q.options));
+ const k=q.year+'-'+q.number;if(!unique.has(k))unique.set(k,{...q,relatedTopic:topic,relatedScore:score});}
+ const ranked=[...unique.values()].sort((a,b)=>b.relatedScore-a.relatedScore||b.year-a.year||a.number-b.number);
+ const rows=[],years=new Set();for(const q of ranked){if(years.has(q.year))continue;years.add(q.year);rows.push(q);if(rows.length===3)break}
+ return {rows,topic,failures,reason:rows.length?'':'暂未找到其他年份的同考点题目'};
+}
