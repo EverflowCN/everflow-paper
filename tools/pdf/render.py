@@ -205,7 +205,28 @@ def asset_url(src,source):
     if source=='relax':return SITE+'/data/relax1000/'+src.removeprefix('./')
     raise ValueError('Invalid figure')
 
-def render(payload,questions,dest):
+def source_label(q):
+    ref=str(q.get('_id',''))
+    if q.get('_source')=='zhenti' and re.fullmatch(r'\d{4}-\d+',ref):
+        year,number=ref.split('-')
+        return escape(year+' 年真题 · 第 '+number+' 题')
+    return escape('Relax1000 · '+ref) if q.get('_source')=='relax' else escape(ref)
+
+def quick_answer_table(questions):
+    # Only single-choice answers are placed in the quick-key table.
+    pairs=[(i,str(q.get('answer','')).strip().upper()) for i,q in enumerate(questions,1) if q.get('options') and re.fullmatch(r'[A-D]',str(q.get('answer','')).strip().upper())]
+    if not pairs:return ''
+    chunks=[r'\section*{选择题快对}\addcontentsline{toc}{section}{选择题快对}']
+    for start in range(0,len(pairs),10):
+        row=pairs[start:start+10];columns=len(row)
+        chunks.append(r'\par\noindent\begin{tabularx}{\linewidth}{|*{'+str(columns)+r'}{>{\centering\arraybackslash}X|}}\hline '+ ' & '.join(str(n) for n,_ in row)+r' \\ \hline '+' & '.join(a for _,a in row)+r' \\ \hline\end{tabularx}\par\medskip')
+    return '\n'.join(chunks)
+
+def render(payload,questions,dest,*,edition=None,book_options=None):
+    # Legacy queue protocol remains unchanged. Book editions are internal only.
+    if edition not in (None,'questions','answers'):raise ValueError('Invalid book edition')
+    settings=book_options or {}
+    if edition and (not isinstance(settings,dict) or any(type(v) is not bool for v in settings.values())):raise ValueError('Invalid book settings')
     dest=Path(dest);shutil.copytree(ROOT/'tools/pdf/template',dest,dirs_exist_ok=True)
     gap='0.45\\baselineskip'
     answer_space='' if payload['layout']=='compact' else r'\par\vspace*{25mm}'
@@ -238,7 +259,7 @@ def render(payload,questions,dest):
         else:
             geometry=r'width=.58\linewidth,height=.38\textheight'
         return '\n'+r'\par\begin{center}\includegraphics['+geometry+']{'+name+r'}\end{center}'+'\n'
-    for q in questions:
+    for q in ([] if edition=='answers' else questions):
         source=q['_source']; options=q.get('options',{})
         if isinstance(options,list):options={str(v.get('key','ABCD'[i])):v.get('text','') for i,v in enumerate(options)}
         fallback=source=='relax' and q.get('questionImages') and (q.get('imageFallback') or any(re.search(r'\ufffd|\?\s*\?',str(v)) for v in [q.get('stem',''),*options.values()]))
@@ -254,17 +275,32 @@ def render(payload,questions,dest):
         if not fallback and options:
             body+='\n'+r'\fourchoices'+''.join('{'+choice_rich(options.get(k,''))+option_figs.get(k,'')+'}' for k in 'ABCD')
         if not body.strip():raise ValueError('Empty question '+q['_id'])
-        chunks.append(r'\begin{bbox}\qitem '+body+answer_space+'\n'+r'\end{bbox}')
+        if edition and settings.get('source',True):body+=r'\par\hfill{\small\color{gray}'+source_label(q)+'}'
+        # Preserve the original bbox and keep choices together; for a book,
+        # reserve answer space after the box instead of including it in the measurement.
+        chunks.append(r'\begin{bbox}\qitem '+body+(answer_space if not edition else '')+'\n'+r'\end{bbox}'+('\n'+answer_space if edition and answer_space else ''))
     (dest/'questions.tex').write_text('\n\n'.join(chunks),encoding='utf8')
-    if payload.get('includeAnswers') is True:
-        answers=[r'\clearpage\begin{center}\heiti\large 答案与解析\end{center}']
+    if edition=='answers' or (not edition and payload.get('includeAnswers') is True):
+        answers=[] if edition else [r'\clearpage\begin{center}\heiti\large 答案与解析\end{center}']
+        if edition and settings.get('quickKey',True):answers.append(quick_answer_table(questions))
+        if edition:answers.append(r'\section*{详细解析}\addcontentsline{toc}{section}{详细解析}')
         for index,q in enumerate(questions,1):
             answer=render_structured_text(q.get('answer')) or '暂无答案'
             analysis=render_structured_text(q.get('analysis') or q.get('explanation')) or '暂无解析'
-            answers.append(r'\par\noindent\textbf{第 '+str(index)+r' 题　答案：}'+answer+r'\par '+analysis+r'\par\medskip')
+            source_note=(r'\quad{\small\color{gray}'+source_label(q)+'}') if edition and settings.get('source',True) else ''
+            answers.append(r'\par\needspace{3\baselineskip}\noindent\textbf{第 '+str(index)+r' 题　答案：}'+answer+source_note+r'\par '+analysis+r'\par\medskip')
+            if edition and q.get('_source')=='relax':
+                for src in q.get('explanationImages',[]):answers.append(figure(src,'relax'))
         (dest/'answers.tex').write_text('\n'.join(answers),encoding='utf8')
+    entry='paper'
+    if edition:
+        entry='export-book'
+        flags={'Cover':settings.get('cover',True),'Contents':settings.get('contents',True),'Duplex':settings.get('duplex',True),'EvenPages':settings.get('evenPages',True),'Answers':edition=='answers'}
+        lines=[r'\Export'+name+('true' if value else 'false') for name,value in flags.items()]
+        lines.append(r'\def\EverflowKeepQuestionWithChoices{'+('true' if settings.get('keepQuestion',True) else 'false')+'}')
+        (dest/'book-settings.tex').write_text('\n'.join(lines),encoding='utf8')
     for _ in range(2):
-        result=subprocess.run(['xelatex','-no-shell-escape','-halt-on-error','-interaction=nonstopmode','paper.tex'],cwd=dest,env={**__import__('os').environ,'openin_any':'p','openout_any':'p'},capture_output=True,timeout=120)
+        result=subprocess.run(['xelatex','-no-shell-escape','-halt-on-error','-interaction=nonstopmode',entry+'.tex'],cwd=dest,env={**__import__('os').environ,'openin_any':'p','openout_any':'p'},capture_output=True,timeout=120)
         if result.returncode:
             raise RuntimeError(result.stdout.decode(errors='replace')[-2200:])
-    return dest/'paper.pdf'
+    return dest/(entry+'.pdf')
