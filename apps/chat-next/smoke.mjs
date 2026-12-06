@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {endpoint} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
 import {resolveStudyIntent} from './src/intent.js';
 import assert from 'node:assert/strict';
@@ -14,6 +15,31 @@ let browser;
 try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
+ assert.equal(endpoint(' https://api.openai.com/ '),'https://api.openai.com/v1/chat/completions');
+ assert.equal(endpoint('https://openrouter.ai'),'https://openrouter.ai/api/v1/chat/completions');
+ assert.equal(endpoint('https://api.deepseek.com'),'https://api.deepseek.com/chat/completions');
+ assert.equal(endpoint('https://example.com/compat/v1/models'),'https://example.com/compat/v1/chat/completions');
+ assert.equal(endpoint('https://example.com/compat/v1/chat/completions/'),'https://example.com/compat/v1/chat/completions');
+ assert.throws(()=>endpoint('https://example.com/v1/responses'),/Chat Completions/);
+ assert.throws(()=>endpoint('http://example.com/v1'),/HTTPS/);
+ assert.equal(endpoint('http://localhost:11434'),'http://localhost:11434/v1/chat/completions');
+ const diagnostic=await browser.newPage({viewport:{width:390,height:900}});
+ try{
+  await diagnostic.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'诊断测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await diagnostic.goto(origin+'/chat-next/');
+  await diagnostic.getByRole('button',{name:'设置',exact:true}).click();
+  await diagnostic.getByText(origin+'/v1/chat/completions',{exact:true}).waitFor();
+  let status=401,html=false;
+  await diagnostic.route('**/v1/chat/completions',async route=>{
+   if(html){await route.fulfill({status:200,contentType:'text/html',body:'<html>login</html>'});return}
+   await route.fulfill({status,contentType:'application/json',body:JSON.stringify({error:'mock error'})})
+  });
+  for(const code of [401,402,429]){status=code;await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();await diagnostic.getByRole('alert').filter({hasText:'HTTP '+code}).waitFor()}
+  html=true;await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();await diagnostic.getByRole('alert').filter({hasText:'服务未返回 JSON'}).waitFor();
+  await diagnostic.screenshot({path:'test-results/api-diagnostics-390.png',fullPage:true});
+  console.log('API diagnostics: normalized URLs, explicit HTTP status and HTML gateway response passed');
+ }finally{await diagnostic.close()}
+
  for(const values of [[6,2,8,1,4,2],[3,3,3],[-2,0,-1],[9,8,7,6,5],[1,2,3,4]]){
   assert.deepEqual(quickSortTrace(values).at(-1).values,[...values].sort((a,b)=>a-b));
  }
@@ -213,7 +239,7 @@ try{
  await page.getByRole('button',{name:'mock-alternative',exact:true}).click();
  assert.equal(await page.getByLabel('模型 ID',{exact:true}).inputValue(),'mock-alternative');
  await page.unroute('**/v1/chat/completions');
- await page.route('**/v1/chat/completions',async route=>{const body=route.request().postDataJSON();assert.equal(body.model,'mock-alternative');assert.equal(body.stream,false);await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{role:'assistant',content:'OK'}}]})})});
+ await page.route('**/v1/chat/completions',async route=>{const body=route.request().postDataJSON();assert.equal(body.model,'mock-alternative');assert.equal(body.stream,true);await route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{content:'OK'}}]})+'\n\n'+'data: [DONE]\n\n'})});
  await page.getByRole('button',{name:'测试连接',exact:true}).click();
  await page.getByText(/连接成功 · \d+ ms/).waitFor();
  await page.getByRole('button',{name:'保存并使用',exact:true}).click();
