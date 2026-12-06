@@ -54,6 +54,24 @@ try{
   await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
   await diagnostic.getByRole('alert').filter({hasText:'智谱 1002 / HTTP 401'}).waitFor();
   console.log('BigModel preset, missing key and provider-specific error code passed');
+  diagnostic.once('dialog',d=>d.accept());
+  await diagnostic.getByRole('button',{name:'Evera 后端转发',exact:true}).click();
+  await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
+  await diagnostic.getByRole('alert').filter({hasText:'请先在 Evera 账户页面登录站长账号'}).waitFor();
+  await diagnostic.evaluate(()=>localStorage.setItem('sb-xzodetdohinktagxuwhs-auth-token',JSON.stringify({access_token:'synthetic-session'})));
+  let relayCalls=0;
+  await diagnostic.route('https://api.evera.top/api/chat/bigmodel',async route=>{
+   if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'}});return}
+   relayCalls++;
+   const body=route.request().postDataJSON();
+   assert.equal(route.request().headers().authorization,'Bearer synthetic-session');assert.equal(body.apiKey,'mock-only-not-real');assert.equal(body.request.model,'glm-5.4');assert.equal(body.request.reasoning_effort,'low');
+   await route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'},contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{content:'OK'}}]})+'\n\ndata: [DONE]\n\n'});
+  });
+  await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
+  await diagnostic.getByText(/连接成功 · \d+ ms/).waitFor();
+  assert.equal(relayCalls,1);
+  console.log('BigModel explicit relay selection, missing-session check and mocked streaming transport passed');
+
 
  }finally{await diagnostic.close()}
 
