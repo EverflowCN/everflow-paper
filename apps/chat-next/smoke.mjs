@@ -1,6 +1,7 @@
 import {chromium} from 'playwright';
 import {endpoint,normalizeApiKey} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
+import {parseEdges,weightedTrace,DEFAULT_EDGES} from './src/weighted-graphs.js';
 import {resolveStudyIntent} from './src/intent.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -64,6 +65,17 @@ try{
  assert.deepEqual(graphTrace('A','dfs').at(-1).order,['A','B','D','E','F','C']);
  assert.equal(pageTrace([1,2,3,1,4,2,5],3,'FIFO').at(-1).faults,5);
  assert.equal(pageTrace([1,2,3,1,4,2,5],3,'LRU').at(-1).faults,6);
+ const edges=parseEdges(DEFAULT_EDGES);
+ assert.deepEqual(weightedTrace(edges,'A','dijkstra').at(-1).dist,{A:0,B:3,C:2,D:8,E:10,F:12});
+ for(const start of ['A','B','C','D','E','F'])assert.equal(weightedTrace(edges,start,'prim').at(-1).total,13);
+ assert.equal(weightedTrace(edges,'A','kruskal').at(-1).total,13);
+ const disconnected=parseEdges('A B 0, C D 4');
+ assert.equal(weightedTrace(disconnected,'A','dijkstra').at(-1).dist.B,0);
+ assert.equal(weightedTrace(disconnected,'A','dijkstra').at(-1).dist.C,Infinity);
+ assert.equal(weightedTrace(disconnected,'A','prim').at(-1).chosen.length,1);
+ assert.equal(weightedTrace(disconnected,'A','kruskal').at(-1).total,4);
+ assert.throws(()=>parseEdges('A B -1'));assert.throws(()=>parseEdges('A B 2,B A 3'));assert.throws(()=>parseEdges('A A 1'));
+
  for(const width of [1440,390]){
   const lab=await browser.newPage({viewport:{width,height:900}});
   try{
@@ -81,6 +93,19 @@ try{
    await lab.screenshot({path:'test-results/algorithm-bfs-'+width+'.png',fullPage:true});
    await dialog.getByRole('button',{name:'DFS',exact:true}).click();await last();
    await dialog.getByText('A → B → D → E → F → C',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'Dijkstra',exact:true}).click();await last();
+   await dialog.locator('.weighted-table tbody tr').last().getByText('12',{exact:true}).waitFor();
+   await lab.screenshot({path:'test-results/algorithm-dijkstra-'+width+'.png',fullPage:true});
+   await dialog.getByRole('button',{name:'Prim',exact:true}).click();await last();
+   await dialog.getByText('最小生成树完成，权值和 13。',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'Kruskal',exact:true}).click();await last();
+   await dialog.getByText('最小生成树完成，权值和 13。',{exact:true}).waitFor();
+   await dialog.getByLabel('带权边（顶点 顶点 权值）',{exact:true}).fill('A B 0, C D 4');await last();
+   await dialog.getByText('图不连通，得到最小生成森林，权值和 4。',{exact:true}).waitFor();
+   await dialog.getByLabel('带权边（顶点 顶点 权值）',{exact:true}).fill('A B -1');await dialog.getByRole('alert').waitFor();
+   await dialog.getByRole('button',{name:'恢复示例图',exact:true}).click();await last();
+   await dialog.getByText('最小生成树完成，权值和 13。',{exact:true}).waitFor();
+   console.log('Weighted graphs: Dijkstra, Prim, Kruskal, disconnected graph and invalid weights passed '+width);
    await dialog.getByRole('button',{name:'FIFO',exact:true}).click();await last();
    await dialog.getByText('5 / 7 · 71.4%',{exact:true}).waitFor();
    await dialog.getByRole('button',{name:'LRU',exact:true}).click();await last();
