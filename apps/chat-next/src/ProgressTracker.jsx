@@ -1,0 +1,13 @@
+import React,{useEffect,useState,useRef} from 'react';
+import {Check,ChevronRight,LoaderCircle,X,Square} from 'lucide-react';
+import {requestState} from './request-state.js';
+const phaseLabels={waiting:'等待模型回复…',thinking:'正在思考',working:'工具执行中',writing:'正在回复',done:'本轮已完成',stopped:'生成已停止',error:'请求失败'};
+export default function ProgressTracker({message}){
+ const running=message.status?.type==='running',s=requestState(running,message),[open,setOpen]=useState(null),started=useRef(null),[elapsed,setElapsed]=useState(0);
+ useEffect(()=>{if(!running){started.current=null;return}if(started.current===null)started.current=performance.now();const tick=()=>setElapsed(Math.max(0,performance.now()-started.current));tick();const timer=setInterval(tick,500);return()=>clearInterval(timer)},[running]);
+ const observed=Number.isFinite(s.usage?.elapsedMs)?s.usage.elapsedMs:null;
+ if(s.state==='idle'||(!running&&!s.usage&&!s.steps.length&&s.state==='done'))return null;
+ const ms=running?Math.max(observed||0,elapsed):observed;
+ const label=phaseLabels[s.state]||s.label,expanded=open??false,toolDone=s.steps.filter(t=>t.status==='complete').length,toolFailed=s.steps.filter(t=>t.status!=='running'&&t.status!=='complete').length;
+ return <section className={'progress-tracker'+(s.state==='waiting'?' reply-status':'')} data-phase={s.state} aria-label="请求进度"><div className="progress-summary"><button type="button" className="progress-toggle" aria-expanded={expanded} onClick={()=>setOpen(!expanded)}>{running?<LoaderCircle size={15} className="motion-spin" aria-hidden="true"/>:s.state==='done'?<Check size={15} aria-hidden="true"/>:s.state==='stopped'?<Square size={14} aria-hidden="true"/>:<X size={15} aria-hidden="true"/>}<span role="status">{label}</span><ChevronRight size={14} className={expanded?'expanded':''}/></button>{ms!==null&&<span className="progress-time" aria-label="耗时">{(ms/1000).toFixed(1)} 秒</span>}</div>{running&&<div className="progress-indeterminate" aria-hidden="true"><i/></div>}{expanded&&<div className="progress-details"><div><span>模型请求</span><strong>{Number.isInteger(s.usage?.requestCount)?s.usage.requestCount+' 次':'未返回次数'}</strong></div>{s.hasReason&&<div><span>推理内容</span><strong>已接收</strong></div>}{s.steps.length>0&&<div><span>工具调用</span><strong>{toolDone}/{s.steps.length} 完成{toolFailed?' · '+toolFailed+' 失败':''}</strong></div>}{s.hasText&&<div><span>回答内容</span><strong>{running?'接收中':'已接收'}</strong></div>}{Number.isFinite(s.usage?.usage?.total)&&<div><span>服务商返回用量</span><strong>{s.usage.usage.total.toLocaleString('zh-CN')} Tokens</strong></div>}<small>仅显示已观察到的请求状态，不估算完成比例。</small></div>}</section>
+}
