@@ -39,6 +39,7 @@ try{
    await p.getByRole('textbox',{name:'输入问题'}).fill('三端排版检查');
    const bounds=await p.evaluate(()=>{const v=innerWidth,h=innerHeight,rect=s=>document.querySelector(s)?.getBoundingClientRect(),send=rect('.composer .send'),top=rect('.top .right'),composer=rect('.composer'),mode=rect('.mode-buttons');return {v,h,overflow:document.documentElement.scrollWidth>v+1,top:top.right<=v+1,send:send.right<=v+1&&send.bottom<=h+1&&send.left>=0,composer:composer.left>=0&&composer.right<=v+1,mode:mode.left>=0&&mode.right<=v+1,floating:!!document.querySelector('[data-grokbot-floating]')}});
    assert(!bounds.overflow&&bounds.top&&bounds.send&&bounds.composer&&bounds.mode,JSON.stringify({label,bounds}));if(touch)assert.equal(bounds.floating,false);
+   if(width<=600){const more=p.getByRole('button',{name:'更多快捷工具'});await more.click();const group=p.getByRole('group',{name:'更多快捷操作'});await group.getByRole('button',{name:'切换主题',exact:true}).click();assert.equal(await p.locator('html').getAttribute('data-theme'),'dark');await more.click();await group.getByRole('button',{name:'切换主题',exact:true}).click();assert.equal(await p.locator('html').getAttribute('data-theme'),'light');}
    await p.screenshot({path:'test-results/responsive-'+label+'.png'});
   }finally{await p.close()}
  }
