@@ -1,5 +1,5 @@
 import {chromium} from 'playwright';
-import {endpoint} from './src/adapter.js';
+import {endpoint,normalizeApiKey} from './src/adapter.js';
 import {quickSortTrace,graphTrace,pageTrace} from './src/algorithm-traces.js';
 import {resolveStudyIntent} from './src/intent.js';
 import assert from 'node:assert/strict';
@@ -19,6 +19,10 @@ try{
  assert.equal(endpoint('https://openrouter.ai'),'https://openrouter.ai/api/v1/chat/completions');
  assert.equal(endpoint('https://api.deepseek.com'),'https://api.deepseek.com/chat/completions');
  assert.equal(endpoint('https://open.bigmodel.cn'),'https://open.bigmodel.cn/api/paas/v4/chat/completions');
+ assert.equal(normalizeApiKey(' Bearer mock-only-not-real '),'mock-only-not-real');
+ assert.equal(normalizeApiKey('mock-only-not-real'),'mock-only-not-real');
+ assert.throws(()=>normalizeApiKey('abc\u200bdef'),/不可见字符/);
+
  assert.equal(endpoint('https://open.bigmodel.cn/api/paas/v4/'),'https://open.bigmodel.cn/api/paas/v4/chat/completions');
  assert.equal(endpoint('https://example.com/compat/v1/models'),'https://example.com/compat/v1/chat/completions');
  assert.equal(endpoint('https://example.com/compat/v1/chat/completions/'),'https://example.com/compat/v1/chat/completions');
@@ -45,8 +49,8 @@ try{
   assert.equal(await diagnostic.getByLabel('模型 ID',{exact:true}).inputValue(),'glm-5.4');
   await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
   await diagnostic.getByRole('alert').filter({hasText:'未填写 API Key'}).waitFor();
-  await diagnostic.getByLabel('API Key',{exact:true}).fill('mock-only-not-real');
-  await diagnostic.route('https://open.bigmodel.cn/**',route=>route.fulfill({status:401,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'},contentType:'application/json',body:JSON.stringify({error:{code:'1002',message:'invalid'}})}));
+  await diagnostic.getByLabel('API Key',{exact:true}).fill('Bearer mock-only-not-real');
+  await diagnostic.route('https://open.bigmodel.cn/**',route=>{if(route.request().method()==='POST')assert.equal(route.request().headers().authorization,'Bearer mock-only-not-real');return route.fulfill({status:401,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'},contentType:'application/json',body:JSON.stringify({error:{code:'1002',message:'invalid'}})})});
   await diagnostic.getByRole('button',{name:'测试连接',exact:true}).click();
   await diagnostic.getByRole('alert').filter({hasText:'智谱 1002 / HTTP 401'}).waitFor();
   console.log('BigModel preset, missing key and provider-specific error code passed');
