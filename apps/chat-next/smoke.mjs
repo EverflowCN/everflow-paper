@@ -28,7 +28,7 @@ try{
  try{
   await motionPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'Motion 测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
   await motionPage.goto(origin+'/chat-next/');
-  const modes=motionPage.getByRole('group',{name:'学习模式'});await modes.locator('.motion-selection').waitFor();await modes.getByRole('button',{name:'题库检索'}).click();assert.equal(await modes.getByRole('button',{name:'题库检索'}).getAttribute('aria-pressed'),'true');await modes.getByRole('button',{name:'直接问 AI'}).click();
+  const modes=motionPage.getByRole('group',{name:'学习模式'});await modes.locator('.motion-selection').waitFor();await modes.getByRole('button',{name:'题库检索'}).click();assert.equal(await modes.getByRole('button',{name:'题库检索'}).getAttribute('aria-pressed'),'true');const scopes=motionPage.getByRole('group',{name:'题库范围'});await scopes.locator('.motion-selection').waitFor();const math=scopes.getByRole('button',{name:'数学二',exact:true});await math.click();assert.equal(await math.getAttribute('aria-pressed'),'true');await motionPage.setViewportSize({width:390,height:844});await motionPage.waitForFunction(()=>{const group=document.querySelector('.scope-buttons'),s=group?.querySelector('.motion-selection'),b=group?.querySelector('button[aria-pressed=true]');if(!s||!b)return false;const x=s.getBoundingClientRect(),y=b.getBoundingClientRect();return ['x','y','width','height'].every(k=>Math.abs(x[k]-y[k])<1)});await motionPage.screenshot({path:'test-results/motion-scope-mobile.png'});await motionPage.setViewportSize({width:1280,height:900});await modes.getByRole('button',{name:'直接问 AI'}).click();
   assert.equal(await modes.locator('.motion-selection').evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
   await motionPage.getByRole('button',{name:'收起侧栏'}).click();assert.equal(await motionPage.locator('.motion-side-rail').getAttribute('inert'),'');assert.equal(await motionPage.locator('.motion-side-rail').evaluate(e=>e.getBoundingClientRect().width),0);
   await motionPage.getByRole('button',{name:'展开侧栏'}).click();assert.equal(await motionPage.locator('.motion-side-rail').getAttribute('aria-hidden'),'false');
@@ -36,6 +36,9 @@ try{
   await motionPage.getByRole('textbox',{name:'输入问题'}).fill('解释特征值');await motionPage.getByRole('button',{name:'发送',exact:true}).click();
   try{await motionPage.getByText('等待模型回复…',{exact:true}).waitFor();assert.equal(await motionPage.locator('.reply-status svg').evaluate(e=>getComputedStyle(e).animationName),'none')}finally{release()}
   await motionPage.getByText('真实响应测试',{exact:true}).waitFor();assert.equal(await motionPage.locator('.reply-status').count(),0);
+  await motionPage.evaluate(()=>{window.__motionCopied='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__motionCopied=text}}})});
+  const replyCopy=motionPage.locator('.message.assistant').last().getByRole('button',{name:'复制',exact:true});await replyCopy.click();await motionPage.waitForFunction(()=>document.querySelector('.message.assistant .motion-copy')?.dataset.copyState==='done');assert.equal(await motionPage.evaluate(()=>window.__motionCopied),'真实响应测试');
+  await motionPage.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('denied')}}}));await replyCopy.click();await motionPage.waitForFunction(()=>document.querySelector('.message.assistant .motion-copy')?.dataset.copyState==='error');
   await motionPage.screenshot({path:'test-results/motion-desktop.png'});
  }finally{await motionPage.close()}
 
