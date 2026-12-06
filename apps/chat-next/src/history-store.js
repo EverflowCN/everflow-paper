@@ -13,11 +13,22 @@ function openDB(){
  }).catch(e=>{opening=null;throw e});
  return opening;
 }
-export async function loadHistory(legacy){
+export async function loadHistory(legacy,oldChat=[]){
  const db=await openDB();
  return new Promise((resolve,reject)=>{
   const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),get=store.get(KEY);let result;
-  get.onsuccess=()=>{if(Array.isArray(get.result))result=get.result;else if(get.result===undefined){result=Array.isArray(legacy)?legacy:[];store.put(result,KEY)}else{tx.abort();reject(Error('历史数据库格式异常'))}};
+  get.onsuccess=()=>{
+   if(Array.isArray(get.result))result=get.result;else if(get.result===undefined)result=Array.isArray(legacy)?legacy:[];else{tx.abort();reject(Error('历史数据库格式异常'));return}
+   const marker=store.get('old-chat-import-v1');
+   marker.onsuccess=()=>{
+    if(!marker.result){
+     const ids=new Set(result.map(t=>t.id));
+     result=[...result,...oldChat.filter(t=>!ids.has(t.id))];
+     store.put(true,'old-chat-import-v1');
+     store.put(result,KEY);
+    }else if(get.result===undefined)store.put(result,KEY);
+   };
+  };
   tx.oncomplete=()=>resolve(result);
   tx.onerror=tx.onabort=()=>reject(tx.error||Error('历史读取失败'));
  });

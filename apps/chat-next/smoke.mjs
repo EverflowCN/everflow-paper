@@ -822,5 +822,15 @@ try{
  await migrated.goto(origin+'/chat-next/');await migrated.getByRole('button',{name:'旧历史迁移',exact:true}).click();await migrated.locator('.messages').getByText('迁移测试',{exact:true}).waitFor();assert.equal(await migrated.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')).length),1);
  console.log('Legacy localStorage migration preserves original snapshot');
  }finally{await migrated.close()}
+ const oldChat=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ try{
+  await oldChat.addInitScript(()=>localStorage.setItem('evera-chat-history-v1',JSON.stringify([{id:'original-chat',title:'旧聊天保留',messages:[{role:'user',content:'旧版提问'},{role:'assistant',content:'旧版回答'}]}])));
+  await oldChat.goto(origin+'/chat/');await oldChat.waitForURL('**/chat-next/');
+  const suggestion=oldChat.getByRole('button',{name:'408 原理精讲',exact:true});await suggestion.waitFor();assert.equal(await suggestion.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await suggestion.click();assert.match(await oldChat.getByRole('textbox',{name:'输入问题'}).inputValue(),/TCP 三次握手/);assert.equal(await oldChat.locator('.message.user').count(),0);
+  await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).click();await oldChat.locator('.messages').getByText('旧版回答',{exact:true}).waitFor();
+  await oldChat.reload();await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).waitFor();assert.equal(await oldChat.getByRole('button',{name:'旧聊天保留',exact:true}).count(),1);assert.equal(await oldChat.evaluate(()=>JSON.parse(localStorage.getItem('evera-chat-history-v1')).length),1);
+  console.log('Old chat redirects; one-time text migration and unsent prompt suggestions passed');
+ }finally{await oldChat.close()}
  }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
 }finally{await browser?.close();server.close()}

@@ -16,7 +16,7 @@
     {href:'/study/',label:'学习',match:p=>p.startsWith('/study/')||p.startsWith('/408/')},
     {href:'/visual/',label:'算法可视化',match:p=>p.startsWith('/visual/')},
     {href:'/zhenti/',label:'题库',match:p=>p.startsWith('/zhenti/')},
-    {href:'/chat/',label:'AI学习助手',match:p=>p.startsWith('/chat/')},
+    {href:'/chat-next/',label:'AI学习助手',match:p=>p.startsWith('/chat-next/')||p.startsWith('/chat/')},
     {href:'/relax/',label:'组卷',match:p=>p.startsWith('/relax/')},
     {href:'/graph/',label:'整体图谱',match:p=>p.startsWith('/graph/')},
     {href:'/links/',label:'资源',match:p=>p.startsWith('/links/')},

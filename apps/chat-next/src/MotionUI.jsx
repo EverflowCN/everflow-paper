@@ -1,5 +1,5 @@
 import React,{useRef,useEffect,useState,useLayoutEffect} from 'react';
-import {Copy,Check,LoaderCircle,AlertCircle} from 'lucide-react';
+import {Copy,Check,LoaderCircle,AlertCircle,BookOpen,Calculator,Network,ArrowUpRight} from 'lucide-react';
 // Original implementation inspired by state-driven UI motion, not copied component source.
 export function MotionGroup({className='',label,children}){
  const ref=useRef(null),[rect,setRect]=useState(null);
@@ -19,3 +19,6 @@ export function CopyFeedback({text,label='复制',className='icon',showLabel=fal
  async function copy(){if(!text)return;clearTimeout(timer.current);setStatus('pending');try{await navigator.clipboard.writeText(text);if(live.current)setStatus('done')}catch{if(live.current)setStatus('error')}finally{if(live.current)timer.current=setTimeout(()=>setStatus('idle'),1800)}}
  return <><button type="button" className={className+' motion-copy'} data-copy-state={status} title={status==='done'?'已复制':status==='error'?'复制失败，请手动选择文本':label} aria-label={label} disabled={!text||status==='pending'} onClick={copy}>{status==='done'?<Check size={16}/>:status==='error'?<AlertCircle size={16}/>:<Copy size={16}/>}{showLabel&&(status==='done'?'已复制':label)}</button><span className="motion-sr" role="status">{status==='done'?'复制成功':status==='error'?'复制失败':''}</span></>
 }
+
+const PROMPTS=[{Icon:Network,title:'408 原理精讲',text:'逐步讲解 TCP 三次握手的原理、状态变化和常见易错点。'},{Icon:Calculator,title:'数学二公式推导',text:'从定义推导二重积分的极坐标换元，并给出一道原创练习。'},{Icon:BookOpen,title:'复习学习资料',text:'帮我梳理今天要复习的知识点，并给出一份自测清单。'}];
+export function PromptSuggestions({visible,onChoose}){if(!visible)return null;return <section className="motion-prompts" aria-label="提问建议">{PROMPTS.map(({Icon,title,text})=><button type="button" key={title} onClick={()=>onChoose(text)} title={text}><Icon size={17} aria-hidden="true"/><span>{title}</span><ArrowUpRight size={14} aria-hidden="true"/></button>)}</section>}
