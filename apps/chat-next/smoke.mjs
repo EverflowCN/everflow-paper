@@ -24,6 +24,22 @@ try{
  await mkdir('test-results',{recursive:true});
  browser=await chromium.launch({headless:true});
 
+ const motionPage=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ try{
+  await motionPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'Motion 测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+  await motionPage.goto(origin+'/chat-next/');
+  const modes=motionPage.getByRole('group',{name:'学习模式'});await modes.locator('.motion-selection').waitFor();await modes.getByRole('button',{name:'题库检索'}).click();assert.equal(await modes.getByRole('button',{name:'题库检索'}).getAttribute('aria-pressed'),'true');await modes.getByRole('button',{name:'直接问 AI'}).click();
+  assert.equal(await modes.locator('.motion-selection').evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+  await motionPage.getByRole('button',{name:'收起侧栏'}).click();assert.equal(await motionPage.locator('.motion-side-rail').getAttribute('inert'),'');assert.equal(await motionPage.locator('.motion-side-rail').evaluate(e=>e.getBoundingClientRect().width),0);
+  await motionPage.getByRole('button',{name:'展开侧栏'}).click();assert.equal(await motionPage.locator('.motion-side-rail').getAttribute('aria-hidden'),'false');
+  let release;const wait=new Promise(r=>release=r);await motionPage.route('**/v1/chat/completions',async route=>{await wait;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'真实响应测试'}}]})})});
+  await motionPage.getByRole('textbox',{name:'输入问题'}).fill('解释特征值');await motionPage.getByRole('button',{name:'发送',exact:true}).click();
+  try{await motionPage.getByText('等待模型回复…',{exact:true}).waitFor();assert.equal(await motionPage.locator('.reply-status svg').evaluate(e=>getComputedStyle(e).animationName),'none')}finally{release()}
+  await motionPage.getByText('真实响应测试',{exact:true}).waitFor();assert.equal(await motionPage.locator('.reply-status').count(),0);
+  await motionPage.screenshot({path:'test-results/motion-desktop.png'});
+ }finally{await motionPage.close()}
+
+
  const budgetPage=await browser.newPage({viewport:{width:1280,height:900}});
  try{
   await budgetPage.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'上下文测试',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
