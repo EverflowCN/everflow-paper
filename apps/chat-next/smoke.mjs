@@ -57,6 +57,22 @@ try{
   const stillWrong=await page.evaluate(()=>JSON.parse(localStorage.getItem('everflow-408-zhenti-wall-v1'))['2026-8']);
   assert.equal(stillWrong.correct,false,'unsynced retry must not alter study record');
   assert.equal(stillWrong.attempts,4);
+  if(width===1440){
+   await card.getByRole('button',{name:'练习同考点',exact:true}).click();
+   await card.locator('.related-item').first().waitFor({timeout:30000});
+   const related=card.locator('.related-item');
+   assert.equal(await related.count(),3);
+   const labels=await related.locator(':scope > button').allTextContents();
+   const years=labels.map(s=>s.match(/\d{4}/)?.[0]);
+   assert.equal(new Set(years).size,3);assert(!years.includes('2026'));assert(years.every(Boolean));
+   await related.first().locator(':scope > button').click();
+   await related.first().locator('.question-card .question-stem').waitFor();
+   const unchanged=await page.evaluate(()=>JSON.parse(localStorage.getItem('everflow-408-zhenti-wall-v1'))['2026-8']);
+   assert.equal(unchanged.attempts,4);
+   await page.screenshot({path:'test-results/related-questions.png',fullPage:true});
+   console.log('Cross-year topic recommendations render real question cards without changing progress');
+  }
+
 
 
   const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,composer:document.querySelector('.composer').getBoundingClientRect().toJSON()}));
