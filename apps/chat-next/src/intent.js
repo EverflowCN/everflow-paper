@@ -38,12 +38,14 @@ export function resolveStudyRequest({mode,scope='all',query='',previousQuery='',
  const text=follow&&(study.test(prior)||isPriorQuestion)?prior+' '+q:q;
  const analysis=/分析|复盘|总结|诊断|评估|薄弱|掌握情况|学习建议|怎么复习|如何复习/.test(q)||follow&&/分析|复盘|总结|诊断|评估/.test(prior);
  const math=/数学二|数二/.test(text),computer=/408|数据结构|计组|计算机组成原理|操作系统|计网|计算机网络/.test(text);
+ const baseIntent=resolveStudyIntent({mode,scope,query:q,hasImage});
+ if(baseIntent.scope==='targeted'&&!analysis)return {...baseIntent,query:q};
  const personal=study.test(text)&&!/如何建立|什么是|怎么建立|怎么制作|如何制作|如何设计|怎么设计|如何实现|怎么实现/.test(text);
- if(!hasImage&&mode!=='chat'&&scope!=='targeted'&&personal){
+ if(!hasImage&&mode!=='chat'&&personal){
   const reviewScope=math&&!computer?'math2':computer&&!math?'408':scope==='math2'||scope==='408'?scope:'all';
   if(analysis||mode==='solve')return {mode:'review-ai',scope:reviewScope,query:text};
   return {mode:'review',scope:reviewScope,query:text};
  }
  const resolved=resolveStudyIntent({mode,scope,query:text,hasImage});
- return {...resolved,query:text};
+ return {...resolved,query:follow&&isPriorQuestion&&resolved.mode==='search'?prior:text};
 }
