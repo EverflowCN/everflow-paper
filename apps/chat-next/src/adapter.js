@@ -14,10 +14,11 @@ export function endpoint(base){
  if(!path){if(u.origin==='https://open.bigmodel.cn')path='/api/paas/v4';else if(u.origin==='https://api.openai.com')path='/v1';else if(u.origin==='https://openrouter.ai')path='/api/v1';else if(loop&&['11434','1234'].includes(u.port))path='/v1'}
  u.pathname=path.endsWith('/chat/completions')?path:path+'/chat/completions';return u.href;
 }
-function headers(key,json=true){const value=String(key||'').trim();return {...(json?{'Content-Type':'application/json'}:{}),...(value?{Authorization:'Bearer '+value}:{})}}
+export function normalizeApiKey(key){const value=String(key||'').trim().replace(/^Bearer\s+/i,'').trim();if(/[\s\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/u.test(value))throw Error('API Key 包含空白或不可见字符，请从官方密钥页面重新复制完整密钥。');return value}
+function headers(key,json=true){const value=normalizeApiKey(key);return {...(json?{'Content-Type':'application/json'}:{}),...(value?{Authorization:'Bearer '+value}:{})}}
 function validateProfile(p,requireModel=false){
  const url=endpoint(p.base),kind=providerKind(url);
- if((['openai','deepseek','openrouter'].includes(kind)||new URL(url).origin==='https://open.bigmodel.cn')&&!String(p.key||'').trim())throw Error('未填写 API Key；默认刷新后不会保留 Key，请重新填写');
+ if((['openai','deepseek','openrouter'].includes(kind)||new URL(url).origin==='https://open.bigmodel.cn')&&!normalizeApiKey(p.key))throw Error('未填写 API Key；默认刷新后不会保留 Key，请重新填写');
  if(requireModel&&!String(p.model||'').trim())throw Error('请先填写模型 ID');
  return url;
 }
@@ -34,7 +35,8 @@ function httpError(status){const message=({400:'请求参数或模型不受支�
 const ZHIPU_ERRORS={1000:'身份验证失败',1001:'未收到认证参数',1002:'认证 Token 非法，请核对 Key 类型及所属平台',1003:'认证 Token 已过期',1004:'认证 Token 校验失败',1110:'账户非活动状态',1112:'账户被锁定',1113:'账户欠费或计费额度不足',1210:'请求参数有误',1211:'模型不存在或模型 ID 不正确',1212:'模型不支持此调用方式',1213:'缺少必要参数',1214:'参数不合法',1301:'服务商拒绝请求，请检查平台控制台',1302:'请求频率或额度限制'};
 async function responseError(response,url){
  if(new URL(url).origin==='https://open.bigmodel.cn'){
-  try{const body=await response.json();const code=Number(body?.error?.code??body?.code);if(Number.isInteger(code)&&ZHIPU_ERRORS[code])return Error(ZHIPU_ERRORS[code]+'（智谱 '+code+' / HTTP '+response.status+'）')}catch{}
+  try{const body=await response.json();const code=Number(body?.error?.code??body?.code);if(Number.isInteger(code)&&code>=1000&&code<=9999)return Error((ZHIPU_ERRORS[code]||'智谱拒绝请求，请核对官方错误码')+'（智谱 '+code+' / HTTP '+response.status+'）')}catch{}
+  if(response.status===401)return Error('智谱鉴权失败（HTTP 401；未返回可识别的业务错误码）。请在智谱官方接口验证 Key，不要发送密钥截图。');
  }
  return httpError(response.status);
 }
