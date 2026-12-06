@@ -68,6 +68,6 @@ export const DEFAULT_APPEARANCE: AppearanceState = {
   color: '#2f86ed',
   accessories: [],
   parts: [],
-  name: 'GrokBot',
+  name: 'evera',
   gazeAlways: true,
 }

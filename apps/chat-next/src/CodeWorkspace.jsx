@@ -1,0 +1,18 @@
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {Check,Copy,Download,Maximize2,Minimize2,RotateCcw,X} from 'lucide-react';
+import {staticPreview} from './HtmlPreview.jsx';
+import {artifactFilename} from './artifacts.js';
+const LIMIT=120000,KEY='evera-code-draft-v1:';
+function hash(text){let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return (h>>>0).toString(36)}
+function read(key,original){try{const v=localStorage.getItem(key);return typeof v==='string'&&v.length<=LIMIT?v:original}catch{return original}}
+export default function CodeWorkspace({artifact}){
+ const key=KEY+artifact.id+':'+hash(artifact.code),[draft,setDraft]=useState(()=>read(key,artifact.code)),[mode,setMode]=useState('source'),[full,setFull]=useState(false),[feedback,setFeedback]=useState(''),[saved,setSaved]=useState(true),dialog=useRef(null),trigger=useRef(null);
+ const html=artifact.extension==='html',changed=draft!==artifact.code,doc=useMemo(()=>html&&mode==='preview'?staticPreview(draft):'',[html,mode,draft]),lines=draft.split('\n').length;
+ useEffect(()=>{try{if(draft===artifact.code)localStorage.removeItem(key);else localStorage.setItem(key,draft);setSaved(true)}catch{setSaved(false)}},[draft,key,artifact.code]);
+ useEffect(()=>{if(!full)return;const el=dialog.current;el.showModal();return()=>{if(el.open)el.close()}},[full]);
+ function close(){setFull(false);requestAnimationFrame(()=>trigger.current?.focus())}
+ async function copy(){try{await navigator.clipboard.writeText(draft);setFeedback('已复制当前源码')}catch{setFeedback('复制失败，请手动选择源码')}}
+ function download(){const url=URL.createObjectURL(new Blob([draft],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=artifactFilename(artifact);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ function editor(){return <div className="code-workspace-inner"><div className="code-workspace-tabs" role="group" aria-label="代码工作台视图">{[['source','源码'],['edit','编辑'],...(html?[['preview','网页预览']]:[])].map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{label}</button>)}<button type="button" ref={!full?trigger:undefined} className="code-expand" aria-label={full?'退出代码全屏':'全屏代码工作台'} onClick={full?close:()=>setFull(true)}>{full?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button></div><div className="code-meta"><span>{artifact.language.toUpperCase()} · {lines.toLocaleString()} 行</span><span>{changed?(saved?'本地修改已保存':'本地保存失败'):'原始源码'}</span></div>{mode==='edit'?<textarea className="code-editor" aria-label="编辑成果源码" spellCheck={false} maxLength={LIMIT} value={draft} onChange={e=>{setDraft(e.target.value);setFeedback('')}}/>:mode==='preview'&&html?<><iframe title="隔离 HTML 网页预览" sandbox="" referrerPolicy="no-referrer" srcDoc={doc}/><small className="code-safety">静态隔离预览 · 禁止脚本、网络和表单</small></>:<pre tabIndex={0}><code>{draft}</code></pre>}<div className="code-workspace-actions"><button type="button" onClick={copy}><Copy size={15}/>复制</button><button type="button" onClick={download}><Download size={15}/>下载源码</button><button type="button" disabled={!changed} onClick={()=>{setDraft(artifact.code);setFeedback('已恢复原始源码')}}><RotateCcw size={15}/>恢复原版</button></div><small role="status">{feedback}</small></div>}
+ return <section className="code-workspace" aria-label="成果代码工作台">{full?<><p className="code-workspace-placeholder">代码工作台已在全屏窗口打开</p><dialog ref={dialog} className="code-workspace-dialog" aria-label="全屏代码工作台" onCancel={e=>{e.preventDefault();close()}}><header><strong>{artifact.title}</strong><button type="button" aria-label="关闭代码全屏" onClick={close}><X size={20}/></button></header>{editor()}</dialog></>:editor()}</section>
+}
