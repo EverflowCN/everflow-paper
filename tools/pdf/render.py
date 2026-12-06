@@ -1,5 +1,5 @@
 """Canonical question -> body-only XeLaTeX. No client-supplied TeX is executed."""
-import html,json,re,shutil,subprocess,urllib.request,urllib.parse,urllib.error,io
+import html,json,re,shutil,subprocess,urllib.request,urllib.parse,urllib.error,io,time
 from pathlib import Path
 from PIL import Image
 ROOT=Path(__file__).resolve().parents[2]
@@ -11,10 +11,17 @@ def fetch(url,limit=20000000):
     if p.scheme!='https' or p.netloc not in ('evera.top','xzodetdohinktagxuwhs.supabase.co'):raise ValueError('Untrusted asset host')
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*args):raise ValueError('Asset redirect refused')
-    with urllib.request.build_opener(NoRedirect).open(url,timeout=40) as r:
-        data=r.read(limit+1)
-    if len(data)>limit:raise ValueError('Asset too large')
-    return data
+    opener=urllib.request.build_opener(NoRedirect)
+    for attempt in range(3):
+        try:
+            with opener.open(url,timeout=40) as r:
+                data=r.read(limit+1)
+            if len(data)>limit:raise ValueError('Asset too large')
+            return data
+        except urllib.error.HTTPError as e:
+            if e.code not in (502,503,504) or attempt==2:raise
+            e.close()
+            time.sleep(1+attempt)
 
 def external_css_reference(value):
     """Return True when CSS/attribute text references anything outside this SVG."""
