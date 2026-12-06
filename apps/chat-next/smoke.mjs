@@ -29,4 +29,19 @@ try{
   console.log('Browser smoke passed:',width);
   }catch(e){await page.screenshot({path:'test-results/failure-'+width+'.png',fullPage:true}).catch(()=>{});console.error('Browser failure:',width,errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
  }
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let calls=0;
+ await page.addInitScript(({origin})=>localStorage.setItem('evera-chat-next-profiles-v1',JSON.stringify({active:'mock',profiles:[{id:'mock',name:'测试服务',base:origin+'/v1',model:'mock-model',key:'',remember:false}]})),{origin});
+ await page.route('**/v1/chat/completions',async route=>{calls++;const body=route.request().postDataJSON();assert.equal(body.model,'mock-model');assert.equal(body.stream,true);assert.equal(body.messages.at(-1).content,'解释二重积分');await route.fulfill({status:200,contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{reasoning_content:'模拟推导'}}]})+'\n\n'+'data: '+JSON.stringify({choices:[{delta:{content:'模拟回答：$x^2$'}}]})+'\n\n'+'data: [DONE]\n\n'})});
+ try{
+ await page.goto(origin+'/chat-next/');await page.getByRole('textbox',{name:'输入问题'}).fill('解释二重积分');await page.getByRole('button',{name:'发送',exact:true}).click();
+ await page.getByText('模拟回答：',{exact:false}).first().waitFor({timeout:20000});
+ await page.getByText('深度思考',{exact:true}).click();await page.getByText('模拟推导',{exact:true}).waitFor();
+ await page.locator('.katex').first().waitFor();assert.equal(calls,1);
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('evera-chat-next-threads-v1')||'[]').some(t=>t.messages.some(m=>m.role==='assistant')));
+ assert.deepEqual(errors,[]);
+ await page.screenshot({path:'test-results/mock-api.png',fullPage:true});
+ console.log('Mock streaming, reasoning, KaTeX and local persistence passed');
+ }catch(e){await page.screenshot({path:'test-results/failure-api.png',fullPage:true}).catch(()=>{});console.error('API smoke failure:',errors,await page.locator('body').innerText().catch(()=>''));throw e}finally{await page.close()}
 }finally{await browser?.close();server.close()}
